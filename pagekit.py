@@ -403,6 +403,15 @@ class Page:
         """A project's baked sprites (sprites.json) for Mock.sprites / Mock.sprite on any canvas."""
         return self.add(el('script', raw(f'@@FILE:{path}@@'), type='application/json', id=id))
 
+    def sounds(self, clips):
+        """Sound clips for Mock.sound.play(name): clips is {name: path} to .m4a, .mp3, .ogg or .wav files.
+        Standalone they are inlined; hosted, publish() uploads each as a file beside the page, so clips
+        no longer count against the board's page cap."""
+        for path in clips.values():
+            build_audio_type(path)
+        body = json.dumps({k: f'@@SND:{v}@@' for k, v in clips.items()}).replace('</', '<\\/')
+        return self.add(el('script', raw(body), type='application/json', id='mock-sounds'))
+
     def costs(self, data, id='chart', src='costs', item=None, name=None):
         """A cost chart: data is the chart's JSON (a dict, or a path to a .json file); item labels it."""
         self.part('COSTS')
@@ -593,8 +602,15 @@ class Page:
             files[name] = data
             return f'files/{name}'
 
+        def sound(path, base):
+            data = (base / path).read_bytes()
+            stem = re.sub(r'[^a-z0-9]+', '-', Path(path).stem.lower()).strip('-')[:60] or 'clip'
+            name = f'{stem}-{hashlib.sha1(data).hexdigest()[:8]}{Path(path).suffix.lower()}'
+            files[name] = data
+            return f'files/{name}'
+
         text = build.expand(self.render(hosted=True), self.assets / 'page.html', self.assets, addons, img=picture,
-                            keep=build.KIT_PARTS)
+                            keep=build.KIT_PARTS, snd=sound)
         if len(text.encode()) > PAGE_MAX:
             raise SystemExit(f'the hosted page is {len(text.encode()) // 1024} KB, over the board\'s {PAGE_MAX // 1024} KB: '
                              'move big data into pictures or trim it')
@@ -670,7 +686,14 @@ class Page:
             print(self.save(a.out))
 
 
-CTYPE = {'png': 'image/png', 'jpg': 'image/jpeg', 'webp': 'image/webp', 'json': 'application/json', 'txt': 'text/plain'}
+CTYPE = {'png': 'image/png', 'jpg': 'image/jpeg', 'webp': 'image/webp', 'json': 'application/json', 'txt': 'text/plain',
+         'm4a': 'audio/mp4', 'mp3': 'audio/mpeg', 'ogg': 'audio/ogg', 'wav': 'audio/wav'}
+
+
+def build_audio_type(path):
+    sys.path.insert(0, str(KIT))
+    import build
+    return build.audio_type(path)
 
 
 def picture_bytes(path, w=None, q=84, crop=None, png=False, webp=False):

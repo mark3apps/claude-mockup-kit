@@ -1106,8 +1106,94 @@
     requestAnimationFrame(tick);
   }
 
+  // Sound clips (pagekit's sounds()): #mock-sounds maps a name to its clip, a data: URI standalone and the round's
+  // files/<name> hosted. A hosted frame has no same origin and no connect-src, so it can't fetch a clip's bytes for
+  // decodeAudioData; each voice is a crossorigin <audio> fed into Web Audio instead, which plays untainted because the
+  // board answers a clip with Access-Control-Allow-Origin: null (report #370). No Web Audio: the element's volume.
+  let sndAc = null, sndOut = null, sndClips = null;
+  const voices = new Set();
+  function clips() {
+    if (!sndClips) { const j = document.getElementById('mock-sounds'); sndClips = j ? JSON.parse(j.textContent) : {}; }
+    return sndClips;
+  }
+  // Browsers start sound only after a press: the kit unlocks on the page's first one, and play() from a press always works.
+  function unlock() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!sndAc && AC) {
+      sndAc = new AC();
+      const comp = sndAc.createDynamicsCompressor();
+      sndOut = sndAc.createGain(); sndOut.connect(comp); comp.connect(sndAc.destination);
+    }
+    if (sndAc && sndAc.state === 'suspended') sndAc.resume();
+    return sndAc;
+  }
+  function clipEl(name) {
+    const src = clips()[name];
+    if (!src) throw new Error(`Mock.sound: no clip "${name}" (pagekit's sounds() names them)`);
+    const a = new Audio();
+    a.crossOrigin = 'anonymous'; a.preload = 'auto'; a.src = src;
+    return a;
+  }
+  // One voice of a clip: vol (0..), rate (pitch goes with it), at (seconds from now), offset (into the clip), fade
+  // (seconds of fade-in), loop. Returns { stop(fade), el }.
+  function playClip(name, { vol = 1, rate = 1, at = 0, offset = 0, fade = 0, loop = false } = {}) {
+    const a = clipEl(name), ac = unlock();
+    a.loop = loop; a.playbackRate = rate; a.preservesPitch = false;
+    let g = null;
+    if (ac) { g = ac.createGain(); ac.createMediaElementSource(a).connect(g); g.connect(sndOut); g.gain.value = fade ? 0 : vol; }
+    else a.volume = fade ? 0 : Math.max(0, Math.min(1, vol));
+    let timer = 0, done = false;
+    const end = () => {
+      if (done) return;
+      done = true; clearTimeout(timer); voices.delete(v); a.pause();
+      if (g) g.disconnect();
+      a.removeAttribute('src'); a.load();
+    };
+    const v = {
+      el: a,
+      stop(out = 0.08) {
+        if (done) return;
+        if (g && out > 0 && !a.paused) {
+          g.gain.setTargetAtTime(0, ac.currentTime, out / 3);
+          setTimeout(end, out * 1000 + 50);
+        } else end();
+      },
+    };
+    const start = () => {
+      if (done) return;
+      if (offset) a.currentTime = offset;
+      a.play().then(() => {
+        if (fade && g) { g.gain.setValueAtTime(0, ac.currentTime); g.gain.linearRampToValueAtTime(vol, ac.currentTime + fade); }
+        else if (fade) a.volume = Math.max(0, Math.min(1, vol));
+      }, e => { if (!done) { end(); if (e.name !== 'AbortError') console.warn(`Mock.sound: ${name} did not start (${e.name}: a press starts sound)`); } });
+    };
+    a.addEventListener('ended', end, on);
+    voices.add(v);
+    if (at > 0) timer = setTimeout(start, at * 1000); else start();
+    return v;
+  }
+  function stopClips(out) { [...voices].forEach(v => v.stop(out)); }
+  // Loads a clip without playing it: null once it can play, else what went wrong (shot.js checks every clip with it).
+  function checkClip(name) {
+    return new Promise(done => {
+      let a;
+      try { a = clipEl(name); } catch (e) { return done(e.message); }
+      const t = setTimeout(() => fin(`clip "${name}" did not load in 5 s`), 5000);
+      const fin = r => { clearTimeout(t); a.removeAttribute('src'); a.load(); done(r); };
+      a.addEventListener('loadedmetadata', () => fin(null), { once: true });
+      a.addEventListener('error', () => fin(`clip "${name}" did not load (${a.error ? a.error.message || a.error.code : 'error'})`), { once: true });
+    });
+  }
+  ['pointerdown', 'keydown'].forEach(k => addEventListener(k, () => { if (Object.keys(clips()).length) unlock(); }, { ...on, once: true }));
+  run.signal.addEventListener('abort', () => { stopClips(0); if (sndAc) sndAc.close(); });
+
   window.Mock = {
     state, set, say, toast, replay, pickers, holds, fit, frame, layout, overlaps, player, sprite, sprites, ready,
+    sound: {
+      play: playClip, stop: stopClips, unlock, check: checkClip,
+      names: () => Object.keys(clips()),
+      volume(v) { if (unlock()) sndOut.gain.value = v; return this; },
+    },
     hosted: HOSTED, notes,
     // Redraws the copy box after a change that is not a pick (a page with its own Mock.picks).
     refresh() { const pre = document.querySelector('.picks pre'); if (pre) pre.textContent = picksText(); save(); if (HOSTED) tellShell(); },

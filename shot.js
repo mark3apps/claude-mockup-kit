@@ -16,10 +16,16 @@ const url = require('url');
 // no same origin). Fails unless the page says ready with its items, every item has a note line, no
 // send box of its own shows, and a pick, a note, an ask, Cmd-D and the shell's restore, note and
 // listen messages all go through. Shoots the frame at the board's panel size and at phone size.
+// Every clip pagekit's sounds() named loads (Mock.sound.check): a clip the frame's CSP or the server refuses is silent.
+async function clipErrors(f) {
+  return (await f.evaluate(() => Promise.all(Mock.sound.names().map(n => Mock.sound.check(n))))).filter(Boolean);
+}
+
 async function hosted(frameDoc, out, settle) {
   const http = require('http');
   const dir = path.dirname(path.resolve(frameDoc));
-  const types = { '.html': 'text/html', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.txt': 'text/plain' };
+  const types = { '.html': 'text/html', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.txt': 'text/plain',
+    '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav' };
   const shell = '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#07060f}iframe{border:0;width:100%;height:100%;display:block}</style>'
     + '<iframe sandbox="allow-scripts" src="/frame"></iframe><script>window.got=[];addEventListener("message",e=>{if(e.data&&e.data.mockkit===1)window.got.push(e.data)});'
     + 'window.tell=m=>document.querySelector("iframe").contentWindow.postMessage(Object.assign({mockshell:1},m),"*");</script>';
@@ -29,7 +35,9 @@ async function hosted(frameDoc, out, settle) {
     if (u === '/frame') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(fs.readFileSync(path.resolve(frameDoc))); }
     const f = path.join(dir, path.normalize(u).replace(/^(\.\.[/\\])+/, ''));
     if (!f.startsWith(dir + path.sep) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
-    res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' });
+    const head = { 'content-type': types[path.extname(f)] || 'application/octet-stream' };
+    if (head['content-type'].startsWith('audio/')) head['access-control-allow-origin'] = 'null'; // as the board serves a clip
+    res.writeHead(200, head);
     res.end(fs.readFileSync(f));
   });
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
@@ -50,6 +58,7 @@ async function hosted(frameDoc, out, settle) {
       await p.close();
     };
     await run(1220, 960, 'panel', async (p, f) => {
+      for (const e of await clipErrors(f)) errs.push(`panel: ${e}`);
       const got = () => p.evaluate(() => window.got);
       const ready = (await got()).find(m => m.type === 'ready');
       const dom = await f.evaluate(() => ({
@@ -175,6 +184,7 @@ async function hosted(frameDoc, out, settle) {
   await p.goto(url.pathToFileURL(path.resolve(page)).href); // nosemgrep: playwright-goto-injection
   await p.waitForFunction(() => window.Mock && document.querySelector('[aria-pressed], .picks [data-copy]'));
   await p.waitForTimeout(settle);
+  errs.push(...await clipErrors(p.mainFrame()));
 
   const stage = async name => {
     const st = await p.$$('.stage');

@@ -12,6 +12,8 @@ Placeholders in PAGE.html (see README.md):
     @@IMG:path|w=960|q=84|crop=x,y,w,h|png|webp@@  a picture as a data: URI (JPEG unless png or webp;
                                         both keep transparency, webp is smaller)
     @@FILE:path@@                       a text file inlined, its own placeholders filled (CSS, HTML, JSON)
+    @@SND:path@@                        a sound clip (.m4a .mp3 .ogg .wav) as a data: URI; hosted, pagekit
+                                        uploads it as a file instead (pagekit's sounds(), Mock.sound)
 Paths are relative to --assets (default: the page's folder). Any placeholder left over fails.
 A project adds its own placeholders (its app's CSS, icons, fonts) in an add-on: a Python file
 defining PLACEHOLDERS = {NAME: fn(arg, base)} that returns the text (README: Project add-ons).
@@ -55,6 +57,20 @@ def uri(path, w=None, q=84, crop=None, png=False, webp=False):
         im.convert('RGB').save(b, 'JPEG', quality=q)
     kind = 'webp' if webp else 'png' if png else 'jpeg'
     return f'data:image/{kind};base64,' + base64.b64encode(b.getvalue()).decode()
+
+
+AUDIO = {'m4a': 'audio/mp4', 'mp3': 'audio/mpeg', 'ogg': 'audio/ogg', 'wav': 'audio/wav'}  # what a board page file takes
+
+
+def audio_type(path):
+    t = AUDIO.get(Path(path).suffix.lower().lstrip('.'))
+    if not t:
+        raise SystemExit(f'{path}: a sound clip is ' + ', '.join(f'.{x}' for x in AUDIO))
+    return t
+
+
+def _snd(path, base):
+    return f'data:{audio_type(path)};base64,' + base64.b64encode((base / path).read_bytes()).decode()
 
 
 def _img(spec, base):
@@ -120,11 +136,11 @@ def kit_part(name):
     return KIT / f'{stem.lower()}.{ext.lower()}'
 
 
-def expand(t, page, base, addons=(), img=None, keep=()):
-    """Fills every placeholder in t. img(spec, base) replaces @@IMG@@ (default: a data: URI); names in keep
-    stay as written (pagekit's hosted content leaves the kit's own for the board)."""
+def expand(t, page, base, addons=(), img=None, keep=(), snd=None):
+    """Fills every placeholder in t. img(spec, base) replaces @@IMG@@ and snd(path, base) @@SND@@ (default: a
+    data: URI); names in keep stay as written (pagekit's hosted content leaves the kit's own for the board)."""
     table = None
-    img = img or _img
+    img, snd = img or _img, snd or _snd
 
     def one(m):
         name, _, arg = m.group(1).partition(':')
@@ -134,6 +150,8 @@ def expand(t, page, base, addons=(), img=None, keep=()):
             return kit_part(name).read_text()
         if name == 'IMG':
             return img(arg, base)
+        if name == 'SND':
+            return snd(arg, base)
         if name == 'FILE':
             return re.sub(PH, one, (base / arg).read_text())
         nonlocal table
