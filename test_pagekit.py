@@ -163,6 +163,28 @@ class Builder(unittest.TestCase):
         self.assertEqual([i['label'] for i in meta['items']], ['E1', 'E2', 'D1', 'ALL'])
         self.assertNotRegex(text.lower(), r'<(!doctype|html|head|body)[\s>/]')  # the board refuses a whole document
 
+    def test_sound_clips_inline_standalone_and_upload_hosted(self):
+        # report #370: a sound round's clips went inline as base64 against the board's 2 MB page cap
+        (self.dir / 'boom.m4a').write_bytes(b'\0\0\0\x20ftypM4A ' + b'\1' * 300)
+        p = Page('Sounds', round=1, assets=self.dir)
+        p.sounds({'boom': 'boom.m4a'})
+        p.item('E1', 'Boom')
+        src = self.dir / 'page.html'
+        p.save(src)
+        import build
+        built = build.build(src, self.dir)
+        clips = json.loads(built.split('id="mock-sounds">', 1)[1].split('</script>', 1)[0])
+        self.assertTrue(clips['boom'].startswith('data:audio/mp4;base64,'))
+        text, files = p.bundle()
+        name, = files
+        self.assertRegex(name, r'^boom-[0-9a-f]{8}\.m4a$')
+        self.assertEqual(files[name], (self.dir / 'boom.m4a').read_bytes())
+        self.assertIn(f'"boom": "files/{name}"', text)
+        self.assertNotIn('data:audio', text)
+        self.assertEqual(pagekit.CTYPE['m4a'], 'audio/mp4')
+        with self.assertRaises(SystemExit):
+            Page('x', round=1).sounds({'x': 'x.flac'})
+
     def test_frame_fills_the_kit_and_marks_it_hosted(self):
         text, _ = self.page().bundle()
         doc = hosted.frame(text, base='/p/c/s/r2/')

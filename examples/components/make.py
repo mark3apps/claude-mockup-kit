@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The newer components on one page, with no captures: a round banner, a player driving a drawn stage
-with a scrolling log, a live close-up following the ship, and a stat table with a pick per row."""
+with a scrolling log and a sound clip at each phase, a live close-up following the ship, and a stat table
+with a pick per row."""
 import sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
@@ -21,6 +22,7 @@ with p.into(row.cells[1]):
     with p.into(m1):
         p.hint('The ship swings wide round the sun and settles into a lap. Play it, or drag the bar.')
         p.inset(at=(720, 450), zoom=5, size='720x420', cap='5× CLOSER, LIVE', live=True, id='close')
+p.sounds({'ping': 'clips/ping.wav'})
 p.player('player', length=12, speeds=(0.25, 1, 4), speed=1, draw='t => window.draw(t)',
          phases=[(0, 'It leaves the lane wide and fast.'), (4, 'The sun bends it round.'), (8, 'It settles into a lap.')])
 
@@ -53,7 +55,11 @@ function at(t) {
   const r = 260 + 340 * Math.exp(-t / 2.2), a = t * 0.9;
   return [SUN[0] + r * Math.cos(a), SUN[1] + r * 0.62 * Math.sin(a), a + Math.PI / 2];
 }
+// A ping as the player crosses each phase, playing forward; a drag back is silent.
+let lastT = 0;
 window.draw = t => {
+  if (t > lastT && t - lastT < 0.5 && [4, 8].some(p => lastT < p && t >= p)) Mock.sound.play('ping', { vol: 0.6 });
+  lastT = t;
   const c = fx.getContext('2d');
   c.clearRect(0, 0, fx.width, fx.height);
   c.fillStyle = '#ffc964'; c.beginPath(); c.arc(SUN[0], SUN[1], 34, 0, 7); c.fill();
