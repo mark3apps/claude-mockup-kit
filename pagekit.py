@@ -91,6 +91,12 @@ def imgspec(path, w=None, q=None, png=False, webp=False, crop=None):
             + ('|webp' if webp else '') + (f'|crop={",".join(map(str, crop))}' if crop else ''))
 
 
+# The general-notes box's item label: its words reach the board as notes['ALL'], so a board that only takes notes
+# on the page's items takes it with no change to the hosted messages.
+GENERAL = 'ALL'
+GENERAL_WORDS = 'Anything about the page as a whole: an overall note, or "none of these" if nothing here is right.'
+
+
 def _verdict_seg(key, verdict):
     seg = el('div', cls='seg', data_pick=key, data_verdict=True)
     if verdict not in (True, ('Keep', 'Change', 'Drop')):
@@ -175,6 +181,8 @@ class Page:
         self.root.add(el('h1', heading or title.upper(), *([el('small', sub)] if sub else [])))
         self.at = [self.root]
         self.items_ = []
+        self.general_ = None
+        self.questions_ = []
 
     # ---- where things go
     @property
@@ -279,6 +287,7 @@ class Page:
                 dl.add(el('dt', k), el('dd', v))
             if question:
                 dl.add(el('dt', 'Open question', cls='q'), el('dd', question))
+                self.questions_.append((label, question))
         if verdict:
             body.add(el('div', el('span', name.upper()), _verdict_seg(label.lower(), verdict), cls='pickrow'))
         a = el('div', cls='art')
@@ -295,6 +304,44 @@ class Page:
         lis = [el('li', s[0], img(s[1], w=640)) if isinstance(s, tuple) else el('li', s) for s in steps]
         return item.add(el('section', el('h4', title, ' ', el('span', tag, cls='tag done')),
                            el('ol', *lis, cls='steps'), cls='answer'))
+
+    def general(self, words=GENERAL_WORDS, name='General notes'):
+        """The general-notes box: one note on the whole page, for an overall thought or "none of these".
+        Every page gets one (Mark 11-29): call this to place it, else render() puts it just before the
+        picks. Its words go back with the picks, as the note of item ALL."""
+        box = self._general_box(words, name)
+        return box if self.lineup else self.add(box)
+
+    def _general_box(self, words=GENERAL_WORDS, name='General notes'):
+        if self.general_ is not None:
+            raise SystemExit('a page has one general-notes box')
+        if GENERAL in dict(self.items_):
+            raise SystemExit(f'item label {GENERAL} is the general-notes box\'s: give the item another label')
+        self.general_ = el('section', el('h3', name.upper()), el('p', words), cls='kgeneral', data_item=GENERAL,
+                           data_name=name, data_asks='', data_general=True)
+        self.items_.append((GENERAL, name))
+        return self.general_
+
+    def _place_general(self):
+        """The general-notes box where the page placed none: after the notes beside the picks, else just
+        before the picks, else at the end. A size lineup has no page body, so its box sits in the SIZE CHANGES panel."""
+        if self.general_ is not None:
+            return
+        box = self._general_box()
+        if self.lineup:
+            return
+
+        def find(host):
+            for i, k in enumerate(host.kids):
+                if isinstance(k, El) and k.attrs.get('class') == 'below':  # the notes beside the picks: last of them
+                    return k.kids[0], len(k.kids[0].kids)
+                if isinstance(k, El) and k.attrs.get('class') == 'picks':
+                    return host, i
+                if isinstance(k, El) and (got := find(k)):
+                    return got
+            return None
+        host, i = find(self.root) or (self.root, len(self.root.kids))
+        host.kids.insert(i, box)
 
     # ---- numbers
     def _bars(self, rows, good=False):
@@ -415,7 +462,7 @@ class Page:
                      el('button', 'CLOSE', cls='kbtn', id='sclose', type='button', style='margin-left:auto'), cls='srow'),
                   cls='sfloat', id='sdock', data_item='', data_name='', data_asks='more', hidden=True, aria_live='polite')
         picks = el('div', el('div', el('h3', 'SIZE CHANGES'), el('button', 'HIDE', cls='kbtn shide', id='sfold', type='button', aria_expanded='true'), cls='srow'),
-                   el('pre'), el('div', el('button', 'COPY', cls='kbtn gold', data_copy=True), el('button', 'UNDO ALL', cls='kbtn', id='sundo', type='button'),
+                   el('pre'), self.general_, el('div', el('button', 'COPY', cls='kbtn gold', data_copy=True), el('button', 'UNDO ALL', cls='kbtn', id='sundo', type='button'),
                                   el('span', cls='ok'), cls='row'), cls='picks sfloat')
         return (el('canvas', id='sky', aria_label='Every item at true scale. Drag to pan, scroll or pinch to zoom, click one to resize it.').render()
                 + el('div', el('div', el('h1', heading), el('p', words), cls='sbrand'), zoom, cls='stop').render()
@@ -449,11 +496,12 @@ class Page:
         self.head_.append(markup)
 
     def items(self):
-        """[(label, name)] of every item, in page order."""
+        """[(label, name)] of every item, in page order, the general-notes box (ALL) among them."""
+        self._place_general()
         return list(self.items_)
 
     def asks_twice(self):
-        """[why] for each item whose own pick asks again what a choice already picks. Mark (11-25): the choices
+        """[why] for each item pick or open question that asks again what a choice already picks. Mark (11-25): the choices
         that drive the preview are his picks; a page that then asked "look B: Keep / Change / Drop" below them
         asked the same thing twice, and the two answers disagreed."""
         words = lambda e: ' '.join(k for k in e.kids if isinstance(k, str)).strip().lower()
@@ -477,16 +525,32 @@ class Page:
             if not picks:
                 continue
             mine = {lab.lower(), str(names.get(lab, '')).lower()}
+            segs = [*e.walk(), *(e.pickrow.walk() if isinstance(e, Item) and e.pickrow is not None else ())]
+            verdict = {words(b) for k in segs if k.attrs.get('data_verdict') for b in k.kids if isinstance(b, El)}
             for label, said in choices:
                 if mine & said:
                     out.append(f'item {lab} ({names.get(lab, "")}) asks again what the {label} choice picks: the choice '
                                'is the pick and its words go in the send. Give the item verdict=None (a note line only), '
                                'or drop the choice')
+                elif len(verdict & said) >= 2:
+                    out.append(f'item {lab} ({names.get(lab, "")}) offers the {label} choice\'s options again as its '
+                               'verdict: the choice is the pick. Ask below only what the picks leave open')
+        # Mark 11-29: pages showed the options up top, then asked the same question again below them. An open
+        # question naming two of a choice's options, or asking "which <choice>", is that question again.
+        flat = lambda t: ' ' + re.sub(r'[^a-z0-9]+', ' ', t.lower()).strip() + ' '
+        for lab, q in self.questions_:
+            for label, said in choices:
+                named = {w for w in said if any(len(x.strip()) > 2 and flat(x) in flat(q)
+                                                for x in [w, *w.split('·')[1:]])}  # 'A · Braid' is named as Braid
+                if len(named) >= 2 or re.search(rf'\bwhich (one|{re.escape(str(label).lower())})\b', q.lower()):
+                    out.append(f'{lab}\'s open question asks again what the {label} choice picks ("{q}"): the picks '
+                               'above are the answer. Ask below only what they leave open')
         return out
 
     # ---- output
     def render(self, hosted=False):
         """The page source with placeholders. hosted=True leaves out the head a framing board writes."""
+        self._place_general()
         if twice := self.asks_twice():
             raise SystemExit('; '.join(twice))
         parts = [p for p in ('PERF', 'SIZES', 'COSTS') if p in self.parts]
@@ -542,6 +606,7 @@ class Page:
         return text, files
 
     def meta(self, ask='', by=''):
+        self._place_general()
         return {'title': self.title, 'round': self.round_n,
                 'items': [{'label': lab, 'name': n} for lab, n in self.items_], 'ask': ask, 'by': by}
 
@@ -562,6 +627,7 @@ class Page:
             raise SystemExit(f'slug {slug!r}: lower-case letters, digits and dashes')
         if self.round_n is None:
             raise SystemExit('publish needs Page(round=N)')
+        self._place_general()
         bad = [lab for lab, _ in self.items_ if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]{0,11}', lab)]
         if bad or not 1 <= len(self.items_) <= 40:
             raise SystemExit(f'the board takes 1 to 40 items with short labels (E1, S2, A): {bad or len(self.items_)}')

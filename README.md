@@ -3,8 +3,8 @@
 Use this to build interactive mock-up pages that a thread uploads to its project's review board for
 review. A mock-up is one page. It draws the app's window at its real size over a capture from the
 real app, and has clickable options and toggles. It shows every still on the same page; on the board
-every item gets a pick row and a note line, and the board sends the picks and notes back to the
-thread (Hosted pages). Labels on the page must match the words the picks use, so a sent pick maps
+every item gets a pick row and a note line, every page a GENERAL NOTES box for an overall note or
+"none of these", and the board sends the picks and notes back to the thread (Hosted pages). Labels on the page must match the words the picks use, so a sent pick maps
 straight onto the build. The kit also has starters for pages with no stage: a size lineup, a cost chart and a perf
 comparison.
 
@@ -119,8 +119,17 @@ Build from these before writing anything new. Markup and script details are unde
 | Real sprites | `sprites(path)` | `Mock.sprite(ctx, sprite, x, y, angle, len)`, `Mock.sprites(list)` | The app's own pictures drawn on any canvas from `sprites.json`, instead of copied drawing code that drifts from the app |
 | Words over the world | `stage.word(text, at, sub, color)` | `.wtag[data-anchor="x,y"]` (`data-leader`, `data-prefer`, `data-gap`, `--c`), `Mock.ship`, `Mock.keep`, `data-keepout`, `[data-keep]` | A name or note on a dark plate, placed clear of moving things, the HUD and other words; see Readable words |
 | Keys and hooks | `js(text)`, `css(text)` | `Mock.on/set/keys/toast/replay/text/picks/extras/frame/layout/overlaps/player` | Script for behaviour the markup cannot express |
+| General notes | `general(words, name)` (automatic) | `section.kgeneral[data-item="ALL"][data-general]` | One note on the whole page, for an overall thought or "none of these". Every page gets it: `render()` puts it after the notes beside the picks (else just before the picks, else last; a size lineup's in its SIZE CHANGES panel) unless the page places it. Standalone its words close the copy text; hosted it is item `ALL` with the board's note line and mic, so the words go back as `notes.ALL` with the picks. No page may label its own item `ALL` |
 | Hosted note line | (automatic on the board) | `.knline > .ninp > textarea[data-note] + button.mic` | A note line under every item, with a mic and ⌘D; see Hosted pages |
 | Columns | `columns(template)`, `into(box)` | `.kcols` (`--cols`) | Side-by-side boxes, one under another on a narrow page |
+
+### Picks above are the answer
+
+The choices and picks at the top of a page are the reviewer's answer (Mark 11-29). A question further
+down asks only what those picks leave open: never "which look?" under a LOOK choice, never a verdict
+that offers the choice's options again, never an open question naming two of its options. pagekit
+refuses such a page (`asks_twice`); anything the reviewer wants to say beyond the picks goes in that
+item's note or the GENERAL NOTES box.
 
 ### Adding a component
 
@@ -138,6 +147,8 @@ this table and to a starter or an example, and run `./check.sh`.
    captures as `make.py` and build the page from its calls; `python3 make.py` writes `page.html`.
    Draw the mock-ups in `stage.mock()` from the app's own classes (from the project's add-on), so
    they look like the app without extra CSS, and add only the rules that are new with `p.css()`.
+   Put each question once: what a choice up top picks is answered there, so items below ask only
+   what the picks leave open (Picks above are the answer). The GENERAL NOTES box comes with the page.
 3. **Build.** Run `python3 $KIT/build.py page.html`, which writes `page.built.html` and prints its
    size. The page must stay under 16 MB, so shrink stills with `|w=720`.
 4. **Check.** Run `node $KIT/shot.js page.built.html out/`, then look at `out/*.png`. The run fails
@@ -209,7 +220,7 @@ it beside its own send bar, and the board sends the picks and notes back to the 
 | Way | Message | When |
 |---|---|---|
 | page → board | `{mockkit: 1, type: 'ready', v: 1, title, round, items: [{label, name}]}` | once the kit has started |
-| page → board | `{type: 'state', picks, state, notes: {label: words}, parts, summary, picked, total, focus}` | after every pick, note and component change; `summary` reads `E1 Keep · E2 Change · E3 not picked yet · layout B`, each choice outside the items adding its `data-say` words at the end, so the board's send text carries every pick; `parts` is each component's own state (a size lineup's sizes, a cost chart's edits), which the board keeps with the draft and the sent round; `picked`/`total` count items with pickers plus one per such component; `focus` is the item dictation would write into |
+| page → board | `{type: 'state', picks, state, notes: {label: words}, parts, summary, picked, total, focus}` | after every pick, note and component change; the GENERAL NOTES box is item `ALL`, so its words are `notes.ALL` and `ALL note` in `summary`; `summary` reads `E1 Keep · E2 Change · E3 not picked yet · layout B`, each choice outside the items adding its `data-say` words at the end, so the board's send text carries every pick; `parts` is each component's own state (a size lineup's sizes, a cost chart's edits), which the board keeps with the draft and the sent round; `picked`/`total` count items with pickers plus one per such component; `focus` is the item dictation would write into |
 | page → board | `{type: 'ask', item, name, ask, words, text}` | an ask pressed (Animate on an item with a flipbook plays it instead) |
 | page → board | `{type: 'mic', item, key}` | the mic pressed, or ⌘D anywhere in the page (`key: true`) |
 | page → board | `{type: 'key', key: 'Escape'}` | Esc the page itself does not use |

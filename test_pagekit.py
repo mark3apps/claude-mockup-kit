@@ -45,6 +45,51 @@ class Builder(unittest.TestCase):
         p.item('E1', 'Ring glow', verdict=True)
         self.assertIn('Ring glow', p.render())
 
+    def test_questions_below_ask_only_what_the_picks_leave_open(self):
+        # Mark 11-29: the options up top are his answer; a question below that asks them again is refused
+        def page(q=None, verdict=True):
+            p = Page('Looks', round=1, assets=self.dir)
+            p.controls().choice('look', 'LOOK', [('A', 'A · Braid', 'look A'), ('B', 'B · Arc', 'look B')])
+            p.pitch('E1', 'Ring glow', 'One line.', question=q, verdict=verdict)
+            return p
+        for q in ('Braid or arc?', 'Which look reads best?', 'Which one should ship?'):
+            with self.assertRaises(SystemExit, msg=q) as e:
+                page(q).render()
+            self.assertIn('the picks above are the answer', str(e.exception))
+        with self.assertRaises(SystemExit) as e:
+            page(verdict=('A · Braid', 'B · Arc')).render()
+        self.assertIn('options again as its verdict', str(e.exception))
+        self.assertIn('Should it pulse while towing?', page('Should it pulse while towing?').render())
+
+    def test_every_page_has_a_general_notes_box(self):
+        # Mark 11-29: a place for an overall note or "none of these", sent back with the picks as item ALL
+        p = self.page()
+        h = p.render()
+        self.assertEqual(h.count('data-general'), 1)
+        self.assertLess(h.index('data-item="ALL"'), h.index('class="picks"'))
+        self.assertIn({'label': 'ALL', 'name': 'General notes'}, p.meta()['items'])
+        p.render()
+        self.assertEqual(p.items().count(('ALL', 'General notes')), 1)
+        beside = Page('Beside', assets=self.dir)
+        beside.item('A', 'Card')
+        beside.picks()
+        h = beside.render()
+        self.assertLess(h.index('data-item="A"'), h.index('data-item="ALL"'))
+        self.assertLess(h.index('data-item="ALL"'), h.index('class="picks"'))
+        bare = Page('No picks', assets=self.dir)
+        bare.lede('words')
+        self.assertIn('data-item="ALL"', bare.render())
+        placed = Page('Placed', assets=self.dir)
+        placed.general('Say if none of these work.')
+        placed.item('E1', 'Arc')
+        h = placed.render()
+        self.assertLess(h.index('data-item="ALL"'), h.index('data-item="E1"'))
+        self.assertIn('Say if none of these work.', h)
+        clash = Page('Clash', assets=self.dir)
+        clash.item('ALL', 'Everything')
+        with self.assertRaises(SystemExit):
+            clash.render()
+
     def page(self):
         p = Page('Looks <&>', round=2, sub='ROUND 2', assets=self.dir)
         p.lede('A & B')
@@ -67,7 +112,7 @@ class Builder(unittest.TestCase):
         self.assertIn('data-set="layout=B"', h)
 
     def test_items_in_page_order(self):
-        self.assertEqual(self.page().items(), [('E1', 'Vine'), ('E2', 'Arc'), ('D1', 'Barge')])
+        self.assertEqual(self.page().items(), [('E1', 'Vine'), ('E2', 'Arc'), ('D1', 'Barge'), ('ALL', 'General notes')])
 
     def test_item_pickrow_stays_last(self):
         p = Page('T', assets=self.dir)
@@ -114,7 +159,7 @@ class Builder(unittest.TestCase):
             self.assertTrue((out / 'files' / name).is_file())
         meta = json.loads((out / 'page.json').read_text())
         self.assertEqual(meta['round'], 2)
-        self.assertEqual([i['label'] for i in meta['items']], ['E1', 'E2', 'D1'])
+        self.assertEqual([i['label'] for i in meta['items']], ['E1', 'E2', 'D1', 'ALL'])
         self.assertNotRegex(text.lower(), r'<(!doctype|html|head|body)[\s>/]')  # the board refuses a whole document
 
     def test_frame_fills_the_kit_and_marks_it_hosted(self):
@@ -134,7 +179,7 @@ class Builder(unittest.TestCase):
         self.assertIn('@@SIZES_CSS@@', h)
         self.assertIn('@@SIZES_JS@@', h)
         self.assertIn('id="sdock"', h)
-        self.assertEqual(p.items(), [('D1', 'Dart · scout')])
+        self.assertEqual(p.items(), [('D1', 'Dart · scout'), ('ALL', 'General notes')])
 
     def test_publish_gives_the_full_link(self):
         # report #50: the bare relative view ended up on the board's API host, which 404s for the reviewer

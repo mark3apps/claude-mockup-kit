@@ -54,6 +54,7 @@ async function hosted(frameDoc, out, settle) {
       const ready = (await got()).find(m => m.type === 'ready');
       const dom = await f.evaluate(() => ({
         labels: [...document.querySelectorAll('[data-item]')].map(i => i.dataset.item).filter(Boolean),
+        own: [...document.querySelectorAll('[data-item]:not([data-general])')].map(i => i.dataset.item).filter(Boolean),
         bare: [...document.querySelectorAll('[data-item]')].filter(i => i.dataset.item && !(i.matches('tr') ? i.nextElementSibling?.matches('.knrow') : i.querySelector('.knline'))).map(i => i.dataset.item),
         send: [...document.querySelectorAll('.picks [data-copy], .picks:not(.sfloat) pre')].some(e => e.getClientRects().length),
         hosted: document.documentElement.classList.contains('khosted'),
@@ -63,7 +64,7 @@ async function hosted(frameDoc, out, settle) {
       if (dom.bare.length) errs.push(`items without a note line: ${dom.bare.join(' ')}`);
       if (dom.send) errs.push('the page shows a send box of its own: the board sends');
       if (!dom.labels.length) return;
-      const first = dom.labels[0];
+      const first = dom.own[0] || dom.labels[0];  // the general-notes box is checked on its own below
       const last = m => p.evaluate(t => window.got.filter(x => x.type === t).pop(), m);
       const pick = await f.$(`[data-item="${first}"] .seg[data-pick] button[data-v]`);
       if (pick) {
@@ -80,6 +81,16 @@ async function hosted(frameDoc, out, settle) {
         const mic = await last('mic');
         if (!mic || mic.item !== first) errs.push(`Cmd-D in ${first}'s note did not ask the shell to dictate into it`);
       } else if (ta) errs.push(`${first}'s note line is not on show`);
+      // Every page has the general-notes box (Mark 11-29): its words reach the shell as that item's note.
+      const gen = await f.$('[data-general][data-item] [data-note]');
+      if (!gen) errs.push('no general-notes box with a note line (pagekit puts one on every page)');
+      else if (!(await gen.isVisible())) errs.push('the general-notes box is not on show');
+      else {
+        const gl = await gen.getAttribute('data-note');
+        await gen.fill(''); await gen.type('None of these'); await p.waitForTimeout(250);
+        const s = await last('state');
+        if (!s || s.notes[gl] !== 'None of these' || !s.summary.split(' · ').includes(`${gl} note`)) errs.push(`the general note did not reach the shell (${s && s.summary})`);
+      }
       const ask = await f.$('[data-item] .kask:not([data-ask="animate"])');
       if (ask && await ask.isVisible()) {
         await ask.click(); await p.waitForTimeout(150);
@@ -195,6 +206,15 @@ async function hosted(frameDoc, out, settle) {
   }
   await p.waitForTimeout(settle);
   await p.screenshot({ path: path.join(out, 'page.png'), fullPage: true });
+  // The general-notes box: what is typed there closes the copy text, so "none of these" reaches the reader.
+  const gen = await p.$('[data-general][data-item] textarea[data-general-text]');
+  if (!gen) errs.push('no general-notes box (pagekit puts one on every page)');
+  else if (await gen.isVisible()) {
+    await gen.fill(''); await gen.type('None of these');
+    const said = await p.evaluate(() => Mock.text());
+    if (!said.split('\n').some(l => l.endsWith(': None of these'))) errs.push(`the general note is not in the copy text (${said})`);
+    await gen.fill(''); await gen.dispatchEvent('input');
+  } else errs.push('the general-notes box is not on show');
   const text = await p.evaluate(() => Mock.text());
   // The review standard: every item labelled, its asks drawn, and COPY in the copy box.
   const std = await p.evaluate(() => ({

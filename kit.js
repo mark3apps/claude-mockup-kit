@@ -100,7 +100,37 @@
     // A component's own lines (a cost chart's changes) follow the page's picks.
     const extra = Mock.extras.map(f => f()).filter(Boolean);
     if (extra.length) t = [t, ...extra].filter(Boolean).join('\n');
+    // Standalone, the general-notes box's words close the copy text; hosted they travel as that item's note.
+    if (!HOSTED) {
+      const g = generalWords();
+      if (g) t = [t, g].filter(Boolean).join('\n');
+    }
     return t;
+  }
+  // The general-notes box ([data-general], pagekit's general()): a note on the whole page, "none of these" included.
+  function generalWords() {
+    return $$('[data-general][data-item]').map(it => {
+      const w = (it.querySelector('textarea[data-general-text]')?.value || '').trim();
+      return w ? `${itemTitle(it)}: ${w}` : '';
+    }).filter(Boolean).join('\n');
+  }
+  // Standalone it gets a box of its own (hosted, wireNotes gives it the board's note line with its mic).
+  function wireGeneral() {
+    if (HOSTED) return;
+    $$('[data-general][data-item]').forEach(it => {
+      if (it.querySelector('textarea[data-general-text]')) return;
+      const box = document.createElement('div'); box.className = 'ninp';
+      const ta = document.createElement('textarea');
+      ta.rows = 2; ta.dataset.generalText = ''; ta.placeholder = 'An overall note, or "none of these"…';
+      ta.setAttribute('aria-label', itemTitle(it));
+      box.append(ta); it.append(box);
+    });
+    document.addEventListener('input', e => {
+      const ta = e.target;
+      if (!ta.matches || !ta.matches('textarea[data-general-text]')) return;
+      fitNote(ta); ta.closest('.ninp').classList.toggle('has', !!ta.value.trim());
+      Mock.refresh();
+    }, on);
   }
 
   // Every pick is written onto each .stage as data-<key>, so a pick named after one of the stage's
@@ -806,7 +836,7 @@
       const tag = document.createElement('span'); tag.textContent = 'NOTE';
       const box = document.createElement('div'); box.className = 'ninp';
       const ta = document.createElement('textarea');
-      ta.rows = 1; ta.dataset.note = label; ta.placeholder = `Type or dictate a note on ${label}…`;
+      ta.rows = 1; ta.dataset.note = label; ta.placeholder = it.dataset.general !== undefined ? 'An overall note, or "none of these"…' : `Type or dictate a note on ${label}…`;
       ta.setAttribute('aria-label', `Note on ${itemTitle(it)}`);
       const mic = document.createElement('button');
       mic.type = 'button'; mic.className = 'mic'; mic.dataset.mic = label; mic.title = 'Dictate (⌘D)';
@@ -985,7 +1015,7 @@
     stageOwn();
     wireStats(); wireRound();
     // Notes live on each item now (the board's send bar carries them), so an older page's notes box is taken out.
-    $$('.picks textarea').forEach(t => { if (t.id) $$(`label[for="${CSS.escape(t.id)}"]`).forEach(l => l.replaceWith()); t.replaceWith(); });
+    $$('.picks textarea:not([data-note], [data-general-text])').forEach(t => { if (t.id) $$(`label[for="${CSS.escape(t.id)}"]`).forEach(l => l.replaceWith()); t.replaceWith(); });
     // A verdict starts with nothing picked, so an item the reviewer skips stays out of the picks.
     $$('.seg[data-verdict]').forEach(seg => {
       if (!seg.querySelector('button[data-v]')) seg.innerHTML = '<button data-v="keep">Keep</button><button data-v="change">Change</button><button data-v="drop">Drop</button>';
@@ -1028,7 +1058,7 @@
       const fn = keymap[e.key] || keymap[e.code];
       if (fn) { e.preventDefault(); fn(e); }
     }, on);
-    wireItems(); wireFlips();
+    wireItems(); wireFlips(); wireGeneral();
     if (HOSTED) wireHost();
     wireStagebars(); wirePhone(); wireCompare(); wireStills(); wireInsets();
     addEventListener('resize', fit, on); fit();
