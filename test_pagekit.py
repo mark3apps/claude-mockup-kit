@@ -52,7 +52,7 @@ class Builder(unittest.TestCase):
             p.controls().choice('look', 'LOOK', [('A', 'A · Braid', 'look A'), ('B', 'B · Arc', 'look B')])
             p.pitch('E1', 'Ring glow', 'One line.', question=q, verdict=verdict)
             return p
-        for q in ('Braid or arc?', 'Which look reads best?', 'Which one should ship?'):
+        for q in ('Braid or arc?', 'Which look reads best?', 'Which one should ship, the braid?'):
             with self.assertRaises(SystemExit, msg=q) as e:
                 page(q).render()
             self.assertIn('the picks above are the answer', str(e.exception))
@@ -60,6 +60,7 @@ class Builder(unittest.TestCase):
             page(verdict=('A · Braid', 'B · Arc')).render()
         self.assertIn('options again as its verdict', str(e.exception))
         self.assertIn('Should it pulse while towing?', page('Should it pulse while towing?').render())
+        self.assertIn('Which one of these stills is blurry?', page('Which one of these stills is blurry?').render())
 
     def test_every_page_has_a_general_notes_box(self):
         # Mark 11-29: a place for an overall note or "none of these", sent back with the picks as item ALL

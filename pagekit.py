@@ -542,7 +542,9 @@ class Page:
             for label, said in choices:
                 named = {w for w in said if any(len(x.strip()) > 2 and flat(x) in flat(q)
                                                 for x in [w, *w.split('·')[1:]])}  # 'A · Braid' is named as Braid
-                if len(named) >= 2 or re.search(rf'\bwhich (one|{re.escape(str(label).lower())})\b', q.lower()):
+                which = re.search(rf'\bwhich {re.escape(str(label).lower())}\b', q.lower()) or \
+                    named and re.search(r'\bwhich one\b', q.lower())  # "which one" alone may be about anything
+                if len(named) >= 2 or which:
                     out.append(f'{lab}\'s open question asks again what the {label} choice picks ("{q}"): the picks '
                                'above are the answer. Ask below only what they leave open')
         return out
@@ -630,7 +632,8 @@ class Page:
         self._place_general()
         bad = [lab for lab, _ in self.items_ if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]{0,11}', lab)]
         if bad or not 1 <= len(self.items_) <= 40:
-            raise SystemExit(f'the board takes 1 to 40 items with short labels (E1, S2, A): {bad or len(self.items_)}')
+            raise SystemExit(f'the board takes 1 to 40 items with short labels (E1, S2, A), the GENERAL NOTES box '
+                             f'(ALL) among them: {bad or len(self.items_)}')
         text, files = self.bundle(addons=addons)
         base = f'{board}/pages/{card}/{slug}'
         for name, data in files.items():
