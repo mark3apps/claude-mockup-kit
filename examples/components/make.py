@@ -36,6 +36,7 @@ p.stats(['SHIP', 'HULL', 'SHIELD', 'RAM DAMAGE'], [
     ('D1', 'Hauler', [('120', '120'), ('40', '40'), ('8', '8')], ''),
     ('D2', 'Barge', [('200', '160'), ('60', '60'), ('18', '14')]),
 ])
+p.general('Anything about the move, the dock or the numbers as a whole, or "none of these".')
 p.picks()
 
 p.css('''.stage { background: radial-gradient(80% 80% at 30% 40%, #120c24, #05040b 70%); }

@@ -34,6 +34,8 @@ st.mock('<h2>SIDE CARD</h2>', st.action('SWITCH TO A', set='layout=A', cls='menu
 p.item('A', 'CORNER CARD', ['EDIT: what this option does, one point per line.'], asks='more clarify context', when='layout=A')
 p.item('B', 'SIDE CARD', ['EDIT: what this option does.'], when='layout=B')
 p.item('T', 'TODAY', ['The app as it draws this now.'], today=True, when='layout=today')
+# Every page gets a GENERAL NOTES box before the picks, for an overall note or "none of these";
+# p.general('EDIT words') places it here instead, or rewords it.
 # The picks: format items split on ";", {key} is the pick's words; {items} (the default) gives one line
 # per item holding picks.
 p.picks(format='THING: {layout}; {motion}', heading='COPY FOR THE CHAT')
