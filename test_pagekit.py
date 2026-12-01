@@ -185,6 +185,33 @@ class Builder(unittest.TestCase):
         with self.assertRaises(SystemExit):
             Page('x', round=1).sounds({'x': 'x.flac'})
 
+    def test_videos_inline_standalone_and_upload_hosted(self):
+        # report #458: the sound mixer's preview needs a full-frame-rate video, not a 5 fps strip of stills
+        (self.dir / 'lap.mp4').write_bytes(b'\0\0\0\x20ftypisom' + b'\1' * 300)
+        p = Page('Video', round=1, assets=self.dir)
+        p.videos({'lap': 'lap.mp4'})
+        p.item('E1', 'Lap')
+        src = self.dir / 'page.html'
+        p.save(src)
+        import build
+        built = build.build(src, self.dir)
+        vids = json.loads(built.split('id="mock-videos">', 1)[1].split('</script>', 1)[0])
+        self.assertTrue(vids['lap'].startswith('data:video/mp4;base64,'))
+        text, files = p.bundle()
+        name, = files
+        self.assertRegex(name, r'^lap-[0-9a-f]{8}\.mp4$')
+        self.assertIn(f'"lap": "files/{name}"', text)
+        self.assertNotIn('data:video', text)
+        self.assertEqual(pagekit.CTYPE['webm'], 'video/webm')
+        with self.assertRaises(SystemExit):
+            Page('x', round=1).videos({'x': 'x.mov'})
+        (self.dir / 'big.webm').write_bytes(b'\x1a\x45\xdf\xa3' + b'\0' * pagekit.FILE_MAX)
+        big = Page('Big', round=1, assets=self.dir)
+        big.videos({'big': 'big.webm'})
+        big.item('E1', 'Big')
+        with self.assertRaises(SystemExit):
+            big.bundle()
+
     def test_frame_fills_the_kit_and_marks_it_hosted(self):
         text, _ = self.page().bundle()
         doc = hosted.frame(text, base='/p/c/s/r2/')

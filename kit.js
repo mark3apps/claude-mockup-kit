@@ -1184,6 +1184,36 @@
       a.addEventListener('error', () => fin(`clip "${name}" did not load (${a.error ? a.error.message || a.error.code : 'error'})`), { once: true });
     });
   }
+  // Videos (pagekit's videos()): #mock-videos maps a name to its video, a data: URI standalone and the round's
+  // files/<name> hosted, which the board serves with byte ranges (seeking; Safari's <video> needs a 206) and
+  // Access-Control-Allow-Origin: null, so a crossorigin <video> also draws onto a canvas untainted (report #458).
+  let vidClips = null;
+  function videos() {
+    if (!vidClips) { const j = document.getElementById('mock-videos'); vidClips = j ? JSON.parse(j.textContent) : {}; }
+    return vidClips;
+  }
+  // A <video> of the named clip for the page to place, at the clip's own frame rate. Muted it starts by itself;
+  // with sound it waits for a press on its controls.
+  function videoEl(name, { controls = true, loop = true, autoplay = true, muted = true } = {}) {
+    const src = videos()[name];
+    if (!src) throw new Error(`Mock.video: no video "${name}" (pagekit's videos() names them)`);
+    const v = document.createElement('video');
+    v.crossOrigin = 'anonymous'; v.preload = 'auto'; v.playsInline = true;
+    v.muted = muted; v.loop = loop; v.controls = controls; v.autoplay = autoplay && muted;
+    v.src = src;
+    return v;
+  }
+  // Loads a video without showing it: null once its first frame decodes, else what went wrong (shot.js checks each).
+  function checkVideo(name) {
+    return new Promise(done => {
+      let v;
+      try { v = videoEl(name, { autoplay: false }); } catch (e) { return done(e.message); }
+      const t = setTimeout(() => fin(`video "${name}" did not load in 5 s`), 5000);
+      const fin = r => { clearTimeout(t); v.removeAttribute('src'); v.load(); done(r); };
+      v.addEventListener('loadeddata', () => fin(v.videoWidth ? null : `video "${name}" has no picture`), { once: true });
+      v.addEventListener('error', () => fin(`video "${name}" did not load (${v.error ? v.error.message || v.error.code : 'error'})`), { once: true });
+    });
+  }
   ['pointerdown', 'keydown'].forEach(k => addEventListener(k, () => { if (Object.keys(clips()).length) unlock(); }, { ...on, once: true }));
   run.signal.addEventListener('abort', () => { stopClips(0); if (sndAc) sndAc.close(); });
 
@@ -1194,6 +1224,7 @@
       names: () => Object.keys(clips()),
       volume(v) { if (unlock()) sndOut.gain.value = v; return this; },
     },
+    video: Object.assign((name, opts) => videoEl(name, opts), { check: checkVideo, names: () => Object.keys(videos()) }),
     hosted: HOSTED, notes,
     // Redraws the copy box after a change that is not a pick (a page with its own Mock.picks).
     refresh() { const pre = document.querySelector('.picks pre'); if (pre) pre.textContent = picksText(); save(); if (HOSTED) tellShell(); },
