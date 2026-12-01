@@ -64,6 +64,7 @@ the stage keeps its own size), keeps `@keyframes` and `@media`, drops
 | `template.py` | The starter page. Copy it as `make.py`, then fill in every part marked EDIT |
 | `perf.py` + `perf.css` + `perf.js` | The starter page for a perf comparison: fps and frame times before and after a fix, against a frame-rate floor and aim (see Perf pages) |
 | `sizes.py` + `sizes.css` + `sizes.js` | The starter page for a size lineup: every item at true world scale, resizable, the changes sent as picks (see Size lineups) |
+| `mixer.css` + `mixer.js` | The sound mixer component, loaded by `mixer()` (see Sound mixer) |
 | `costs.py` + `costs.css` + `costs.js` | The starter page for a cost chart: prices as bars split by resource and part, every number editable on the chart (see Cost charts) |
 | `template.html`, `perf.html`, `sizes.html`, `costs.html` | What each starter writes (`python3 template.py --out template.html`); `check.sh` fails when one is stale |
 | `hosted.py` | Stdlib only: `frame(content, base)` turns hosted content into the document a board frames |
@@ -78,6 +79,7 @@ the stage keeps its own size), keeps `@keyframes` and `@media`, drops
 | `shot.js` | Checks a built page in Playwright: clicks every pick, shoots the stage, flags errors, sideways scroll and a page missing the review standard; `--hosted` checks a framed page's messages |
 | `examples/pitch/make.py` | Two pitch cards with Build / Later / No verdicts; needs no captures |
 | `examples/components/make.py` | A round banner, columns, a player driving a drawn stage with a sound clip, a live close-up and a stat table; needs no captures |
+| `examples/mixer/make.py` | A sound mixer over twelve clips in three event groups, opening on a sent mix (`start-r7.json`) |
 | `examples/sizes/` | Four made-up sprites the `sizes.py` starter is checked over |
 | `examples/perf/` | Made-up frame logs the `perf.py` starter is checked over |
 
@@ -111,6 +113,7 @@ Build from these before writing anything new. Markup and script details are unde
 | Player | `player(id, length, speeds, phases, draw)` | `Mock.player(el, { length, speeds, phases, draw })` | Play once to the end, pause, speeds, a scrub bar and a caption per phase for a scripted animation |
 | Sound clips | `sounds({name: path})` (.m4a, .mp3, .ogg, .wav) | `script#mock-sounds`, `Mock.sound.play(name, { vol, rate, at, offset, fade, loop })` → `{ stop(fade) }`, `Mock.sound.stop(fade)`, `.volume(v)` | Real clips for a sound round. Standalone they are inlined; published, each goes up as a file beside the page, so clips never count against the board's 2 MB page cap. Each voice is an `<audio>` through Web Audio (a gain per voice, one compressor); sound starts after the reviewer's first press. Never fetch or `decodeAudioData` a clip yourself: the hosted frame can't read its bytes. `shot.js` checks every clip loads |
 | Videos | `videos({name: path})` (.mp4, .webm; H.264 .mp4 plays everywhere, Safari too) | `script#mock-videos`, `Mock.video(name, { controls, loop, autoplay, muted })` → a `<video>` to place | A preview at full frame rate, never a strip of stills. Standalone inlined; published, each goes up as a file (8 MB at most) that the board serves with byte ranges, so the reviewer can seek. Muted it plays by itself; it is crossorigin, so it can also be drawn onto a canvas. `shot.js` checks every video loads a frame |
+| Sound mixer | `mixer(groups, start, xfade, master)` | `.mx[data-src=ID]` + `script#ID` JSON, `Mock.mixer(id)` | Sound clips in groups, each group a game event with LEAD-UP, START, END and AFTER points, on a timeline: PLAY MIX, a group or one sound, mute, solo, levels and meters; drag, copy, trim, fade, loop and hold clips, retime an event; the mix is a hosted part and its changes the picks; see Sound mixer |
 | Flipbook | `flip(strip, frames, fps)` | `.flip[data-src][data-frames][data-fps]` | Real frames of the app (`strip.py`) played once at their own rate, with pause and step; Animate on its item plays it |
 | Stat table | `stats(head, rows, pick_rows)` | `table.stats` (`data-pick-rows`), `tr[data-item]`, `td[data-was]` | Numbers with yours beside the new values, changed cells marked, a label, pick and asks per row |
 | Round banner | `round(changed, new, dropped, words)` | `.round[data-round][data-changed][data-new][data-dropped]` | What changed since the last round by label; each label jumps to its item, which gets a CHANGED / NEW tag |
@@ -207,7 +210,7 @@ it beside its own send bar, and the board sends the picks and notes back to the 
   `https://board.example:8443`), which may differ from the API's: a project sets it in its threads'
   environment or its page command. With neither, publish gives no link rather than guess one.
 - The `html` is the page with every placeholder filled except the kit's own (`@@KIT_CSS@@`,
-  `@@KIT_JS@@` and the perf, sizes and costs parts), and pictures as relative `files/<name>`. No
+  `@@KIT_JS@@` and the perf, sizes, costs and mixer parts), and pictures as relative `files/<name>`. No
   pictures inlined, so no 16 MB limit; the page itself stays under 2 MB.
 - The board serves the kit from this repo's main: The round is in `<meta name="mock-round">`. `hosted.frame(content, base)` fills those
   placeholders, adds `<meta name="mock-host" content="board">` and a `<base>` where `files/` is
@@ -473,6 +476,35 @@ copy box.
   `Mock.costAt(chart, id, what)` gives a row's name, or a part's `end`, `knob` or resource piece, on
   screen, for a test to press.
 
+## Sound mixer
+
+A sound round where the reviewer arranges the sounds: `p.mixer(groups, start=...)` on any kit page puts a
+mixer there; `examples/mixer/make.py` is a worked one.
+
+- Each group belongs to a game event `{name, lead, start, end, after, hold, why}`: four trigger points in
+  seconds (LEAD-UP, START, END, AFTER), and `why` says what fires each, shown as its tooltip. `hold: True` means
+  the game decides the event's length (a cruise): the band reads GAME DECIDES with the END given as a preview.
+- Each track is `{id, clip, name, at, len, vol, lock, fi, fo}`: `clip` a path from the page's folder, `len`
+  longer than the clip loops it, `lock` a trigger point it is held until (it stretches with the event),
+  `fi`/`fo` fades. Track ids are unique across the mixer; they label the sounds in the send.
+- pagekit bakes each clip's waveform with ffmpeg (50 columns a second), so ffmpeg must be on the build
+  machine, and puts the clips through `sounds()`: each voice is a crossorigin `<audio>` into Web Audio,
+  never a fetch.
+- `start` is the mix a send carried (the board returns it as the round's `parts.mix`), as a dict or a
+  `.json` path: the next round opens on it, and the send says only what changed since.
+- On the page: drag a clip to move it (it hangs on the nearest trigger point at or before its start, as
+  `@START +0.3`), ⌘/Ctrl-drag to copy it, its top corners to fade, its edges to trim or lengthen (past the
+  clip's own length it loops; dropped on a trigger point it is held there); double-click an empty row to add
+  the sound. Starts, ends and fades snap to the group's trigger points, else to 0.1 s (Shift: free). Drag an
+  event's band to move it and every clip hung on it, or one point to retime it. One LOOP CROSSFADE sets the
+  equal-power seam of every looped clip. Space plays and stops the mix; Delete or Backspace removes the
+  selected clip.
+- The mix is the page's hosted part `mix` (`Mock.hostPart`), labelled SOUND MIX, so a draft and a sent
+  round carry it whole, and the send's words list each change: `CR1 Sub drone, beating now 4.1 s @LEAD-UP
+  +0.7, loops to 13.0 s, fade in 0.9 s, fade out 5.0 s`. Standalone the same line closes the copy box.
+  `Mock.mixer(id)` gives a mixer's `state()`, `playing()` and `at()` (the playhead), for a test.
+- Every play stops by itself: the mix at its last sound, a group at its AFTER point, a sound at its last clip.
+
 ## Perf pages
 
 A perf comparison starts from `perf.py`, not `template.py`. It has no stage: the numbers are
@@ -503,7 +535,7 @@ same way. `examples/perf/` is filled with made-up logs.
 ## Placeholders (`build.py`)
 
 `@@KIT_CSS@@` `@@KIT_JS@@`, `@@PERF_CSS@@` `@@PERF_JS@@`, `@@SIZES_CSS@@` `@@SIZES_JS@@`,
-`@@COSTS_CSS@@` `@@COSTS_JS@@`, `@@APP_CSS@@` (see Project add-ons), any placeholder an add-on
+`@@COSTS_CSS@@` `@@COSTS_JS@@`, `@@MIXER_CSS@@` `@@MIXER_JS@@`, `@@APP_CSS@@` (see Project add-ons), any placeholder an add-on
 defines, `@@IMG:path|w=960|q=84|crop=x,y,w,h|png|webp@@`, `@@SND:path@@` (a sound clip as a data: URI;
 hosted, a file), `@@VID:path@@` (a video, the same way), and `@@FILE:path@@` (a text file inlined, its own placeholders filled). Paths resolve from the page's folder, or from `--assets DIR`. A
 placeholder left unfilled fails the build. For custom picture work, such as a composite, run

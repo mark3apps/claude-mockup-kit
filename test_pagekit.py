@@ -212,6 +212,55 @@ class Builder(unittest.TestCase):
         with self.assertRaises(SystemExit):
             big.bundle()
 
+    def test_mixer_bakes_peaks_shares_sounds_and_ships_its_part(self):
+        (self.dir / 'a.mp3').write_bytes(b'ID3' + b'\1' * 300)
+        (self.dir / 'b.wav').write_bytes(b'RIFF' + b'\1' * 300)
+        (self.dir / 'start.json').write_text(json.dumps({'xfade': 0.5, 'tracks': {}}))
+        ev = {'name': 'CRUISE', 'lead': 0, 'start': 1, 'end': 4, 'after': 5, 'hold': True, 'why': {'start': 'it starts'}}
+        groups = [{'id': 'G1', 'name': 'BED', 'event': ev, 'tracks': [
+            {'id': 'A', 'clip': 'a.mp3', 'name': 'Drone', 'at': 1, 'len': 6, 'vol': 50, 'lock': 'end'},
+            {'id': 'B', 'clip': 'b.wav', 'name': 'Hit', 'at': 2}]}]
+        old = pagekit.clip_peaks
+        pagekit.clip_peaks = lambda path: (2.0, [0, 50, 99])  # no ffmpeg needed here
+        try:
+            p = Page('Mix', round=1, assets=self.dir, app_css=False)
+            p.sounds({'ping': 'b.wav'})
+            box = p.mixer(groups, start='start.json')
+            self.assertEqual(box.attrs['data_part'], 'mix')
+            second = p.mixer([dict(groups[0], tracks=[dict(groups[0]['tracks'][1], id='C')])], id='other')
+            self.assertEqual(second.attrs['data_part'], 'mix:other')
+            h = p.render()
+            with self.assertRaises(SystemExit):
+                p.mixer([dict(groups[0], tracks=groups[0]['tracks'] * 2)])
+            with self.assertRaises(SystemExit):
+                p.mixer([dict(groups[0], event=dict(ev, end=0.5))])
+        finally:
+            pagekit.clip_peaks = old
+        self.assertIn('@@MIXER_CSS@@', h)
+        self.assertIn('@@MIXER_JS@@', h)
+        self.assertEqual(h.count('id="mock-sounds"'), 1)  # the page's clips and the mixer's in one table
+        sounds = json.loads(h.split('id="mock-sounds">', 1)[1].split('</script>', 1)[0])
+        self.assertEqual(set(sounds), {'ping', 'a.mp3', 'b.wav'})
+        data = json.loads(h.split('id="mix-data">', 1)[1].split('</script>', 1)[0])
+        a, b = data['groups'][0]['tracks']
+        self.assertEqual((a['clip'], a['len'], a['lock'], a['peaks']), ('a.mp3', 6, 'end', [0, 50, 99]))
+        self.assertEqual((b['len'], b['vol'], b['dur']), (2.0, 100, 2.0))  # a track plays its clip once by default
+        self.assertEqual(data['start']['xfade'], 0.5)
+        self.assertTrue(data['groups'][0]['event']['hold'])
+        doc = hosted.frame(p.bundle()[0])
+        self.assertNotIn('@@MIXER_', doc)
+        self.assertIn("Mock.hostPart(part", doc)
+
+    def test_clip_peaks_reads_a_real_clip(self):
+        clip = Path(__file__).resolve().parent / 'examples/mixer/clips/co5.mp3'
+        try:
+            d, pk = pagekit.clip_peaks(clip)
+        except SystemExit as e:
+            self.skipTest(str(e))  # no ffmpeg on this machine
+        self.assertGreater(d, 0.5)
+        self.assertEqual(max(pk), 99)
+        self.assertAlmostEqual(len(pk), d * pagekit.PEAK_RATE, delta=2)
+
     def test_frame_fills_the_kit_and_marks_it_hosted(self):
         text, _ = self.page().bundle()
         doc = hosted.frame(text, base='/p/c/s/r2/')

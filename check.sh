@@ -24,6 +24,7 @@ pages=(
   "sizes sizes.py $KIT/examples/sizes"
   "pitch examples/pitch/make.py $KIT/examples/pitch"
   "components examples/components/make.py $KIT/examples/components"
+  "mixer examples/mixer/make.py $KIT/examples/mixer"
 )
 fail=0
 for row in "${pages[@]}"; do
