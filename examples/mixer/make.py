@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A sound mixer over twelve synth clips in three groups, each tied to a game event, opening on a mix a reviewer
 sent (start-r7.json): the drive charging and kicking in, the cruise bed the game holds as long as it likes, and the
-cut and brake on arrival."""
+cut and brake on arrival. Beside it plays a recording of fast travel from the game (video/fast-travel.mp4)."""
 import sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
@@ -48,8 +48,10 @@ p = Page('Sound Mixer', round=1, sub='A SOUND MIX FOR FAST TRAVEL', width=2000, 
 p.lede('Press PLAY MIX (or Space) to hear the whole mix, ▶ on a group for that event alone, or ▶ on a sound for that '
        'sound alone. Drag a sound to move it, ⌘ or Ctrl-drag to copy it, its top corners to fade it, its edges to '
        'trim or loop it; drag a group\'s band or its trigger points to retime the event. Delete removes the selected '
-       'sound.')
-p.mixer(GROUPS, start='start-r7.json')
+       'sound. The video plays the game at the playhead; drag the VIDEO row to line it up, or its left edge to start '
+       'it later in.')
+p.mixer(GROUPS, start='start-r7.json',
+        video={'clip': 'video/fast-travel.mp4', 'name': 'Fast travel, recorded from the game at 30 fps'})
 p.item('M1', 'THE FAST TRAVEL MIX', points=(
     'The cruise bed is held by the game: it runs as long as the trip does, and the sounds held until END stretch '
     'with it.',

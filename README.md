@@ -79,7 +79,7 @@ the stage keeps its own size), keeps `@keyframes` and `@media`, drops
 | `shot.js` | Checks a built page in Playwright: clicks every pick, shoots the stage, flags errors, sideways scroll and a page missing the review standard; `--hosted` checks a framed page's messages |
 | `examples/pitch/make.py` | Two pitch cards with Build / Later / No verdicts; needs no captures |
 | `examples/components/make.py` | A round banner, columns, a player driving a drawn stage with a sound clip, a live close-up and a stat table; needs no captures |
-| `examples/mixer/make.py` | A sound mixer over twelve clips in three event groups, opening on a sent mix (`start-r7.json`) |
+| `examples/mixer/make.py` | A sound mixer over twelve clips in three event groups and a fast travel video, opening on a sent mix (`start-r7.json`) |
 | `examples/sizes/` | Four made-up sprites the `sizes.py` starter is checked over |
 | `examples/perf/` | Made-up frame logs the `perf.py` starter is checked over |
 
@@ -113,7 +113,7 @@ Build from these before writing anything new. Markup and script details are unde
 | Player | `player(id, length, speeds, phases, draw)` | `Mock.player(el, { length, speeds, phases, draw })` | Play once to the end, pause, speeds, a scrub bar and a caption per phase for a scripted animation |
 | Sound clips | `sounds({name: path})` (.m4a, .mp3, .ogg, .wav) | `script#mock-sounds`, `Mock.sound.play(name, { vol, rate, at, offset, fade, loop })` → `{ stop(fade) }`, `Mock.sound.stop(fade)`, `.volume(v)` | Real clips for a sound round. Standalone they are inlined; published, each goes up as a file beside the page, so clips never count against the board's 2 MB page cap. Each voice is an `<audio>` through Web Audio (a gain per voice, one compressor); sound starts after the reviewer's first press. Never fetch or `decodeAudioData` a clip yourself: the hosted frame can't read its bytes. `shot.js` checks every clip loads |
 | Videos | `videos({name: path})` (.mp4, .webm; H.264 .mp4 plays everywhere, Safari too) | `script#mock-videos`, `Mock.video(name, { controls, loop, autoplay, muted })` → a `<video>` to place | A preview at full frame rate, never a strip of stills. Standalone inlined; published, each goes up as a file (8 MB at most) that the board serves with byte ranges, so the reviewer can seek. Muted it plays by itself; it is crossorigin, so it can also be drawn onto a canvas. `shot.js` checks every video loads a frame |
-| Sound mixer | `mixer(groups, start, xfade, master)` | `.mx[data-src=ID]` + `script#ID` JSON, `Mock.mixer(id)` | Sound clips in groups, each group a game event with LEAD-UP, START, END and AFTER points, on a timeline: PLAY MIX, a group or one sound, mute, solo, levels and meters; drag, copy, trim, fade, loop and hold clips, retime an event; the mix is a hosted part and its changes the picks; see Sound mixer |
+| Sound mixer | `mixer(groups, start, xfade, master, video)` | `.mx[data-src=ID]` + `script#ID` JSON, `Mock.mixer(id)` | Sound clips in groups, each group a game event with LEAD-UP, START, END and AFTER points, on a timeline: PLAY MIX, a group or one sound, mute, solo, levels and meters; drag, copy, trim, fade, loop and hold clips, retime an event; with `video`, a recording of the game plays in step on screen; the mix is a hosted part and its changes the picks; see Sound mixer |
 | Flipbook | `flip(strip, frames, fps)` | `.flip[data-src][data-frames][data-fps]` | Real frames of the app (`strip.py`) played once at their own rate, with pause and step; Animate on its item plays it |
 | Stat table | `stats(head, rows, pick_rows)` | `table.stats` (`data-pick-rows`), `tr[data-item]`, `td[data-was]` | Numbers with yours beside the new values, changed cells marked, a label, pick and asks per row |
 | Round banner | `round(changed, new, dropped, words)` | `.round[data-round][data-changed][data-new][data-dropped]` | What changed since the last round by label; each label jumps to its item, which gets a CHANGED / NEW tag |
@@ -504,6 +504,15 @@ mixer there; `examples/mixer/make.py` is a worked one.
   +0.7, loops to 13.0 s, fade in 0.9 s, fade out 5.0 s`. Standalone the same line closes the copy box.
   `Mock.mixer(id)` gives a mixer's `state()`, `playing()` and `at()` (the playhead), for a test.
 - Every play stops by itself: the mix at its last sound, a group at its AFTER point, a sound at its last clip.
+- `video=` a recording of the game (an H.264 .mp4 at the game's frame rate, or `{'clip': path, 'name': words}`)
+  plays in step with the playhead: a real `<video>` through `videos()` (8 MB at most hosted), never a strip of
+  stills. While the mix plays it is sought when more than 0.25 s off, else its rate is nudged between 0.9 and 1.1;
+  stopped, it shows the frame at the playhead. A VIDEO row holds it on the timeline: drag it to line it up (it snaps
+  to every event's trigger points) or its left edge to start it later in; the send says `video at 1.2 s, from 0.5 s
+  in`. Beside the video, IN THE GAME NOW lights each event while it runs. The view stays on screen while scrolling:
+  left of the timeline at 1,500 px wide or more, pinned above it narrower. pagekit reads the video with ffprobe and
+  bakes the row's thumbnails with ffmpeg (one 128 px frame every 0.5 s, cached in the temp folder).
+  `Mock.mixer(id).video()` gives the `<video>`.
 
 ## Perf pages
 

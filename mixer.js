@@ -11,6 +11,9 @@
   // voice is made before its clip starts (s); DRIFT: how far an <audio> may wander from the playhead before it is
   // put back (s); CLICK: the shortest fade-out, so a cut never clicks.
   const SNAP = 0.1, AHEAD = 1.0, DRIFT = 0.12, MAG = 10, MINLEN = 0.1, CLICK = 0.015;
+  // VSEEK: how far the video may be off the playhead before it is sought (s); VNUDGE: how far its rate may move off 1
+  // to catch up (round 7 measured it within 0.01 s of the playhead after 5 s of play).
+  const VSEEK = 0.25, VNUDGE = 0.1;
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const btn = (cls, txt, title) => { const b = mk('button', cls, txt); b.type = 'button'; if (title) { b.title = title; b.setAttribute('aria-label', title); } return b; };
   const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60), s = t - m * 60; return `${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}`; };
@@ -31,7 +34,11 @@
     // ---- the mix: every group is a game event with four trigger points the game fires; a sound row holds any
     // number of clips, each hung on a trigger point (its start keeps its offset from it) and optionally held on one
     // (it runs until that point fires, its fade-out ending there). A clip: at, len, in (trimmed off its start), fi, fo.
+    // The video (pagekit's mixer(video=...)), when there is one, sits on its own row: at (s on the timeline) and in
+    // (trimmed off its start).
     const T = {}, S = { xfade: D.xfade, master: D.master, groups: {}, tracks: {} };
+    const VID = D.video || null, VLEN = VID ? VID.len : 0;
+    if (VID) S.video = { at: 0, in: 0 };
     let uid = 1;
     D.groups.forEach((g, gi) => {
       S.groups[g.id] = { vol: 100, mute: false, solo: false, ev: { lead: g.event.lead, start: g.event.start, end: g.event.end, after: g.event.after, hold: !!g.event.hold } };
@@ -70,6 +77,10 @@
       if (!v) return;
       if (v.xfade != null) S.xfade = clamp(Number(v.xfade) || 0, 0, 1);
       if (v.master != null) S.master = clamp(Number(v.master) || 0, 0, 100);
+      if (VID && v.video) {
+        const i = clamp(Number(v.video.in) || 0, 0, Math.max(0, VLEN - 1));
+        S.video = { at: Math.max(0, Number(v.video.at) || 0), in: i };
+      }
       Object.entries(v.groups || {}).forEach(([k, g]) => { if (S.groups[k]) Object.assign(S.groups[k], g, { ev: { ...S.groups[k].ev, ...(g.ev || {}) } }); });
       Object.entries(v.tracks || {}).forEach(([k, t]) => {
         if (!S.tracks[k]) return;
@@ -85,7 +96,8 @@
     const snap = () => JSON.parse(JSON.stringify(S));
     const START = snap();
     const allClips = () => IDS.flatMap(id => S.tracks[id].clips.map(c => [id, c]));
-    const mixLen = () => Math.max(8, Math.ceil((Math.max(0, ...allClips().map(([, c]) => endOf(c)), ...D.groups.map(g => S.groups[g.id].ev.after)) + 1) * 2) / 2);
+    const vEnd = () => (VID ? S.video.at + VLEN - S.video.in : 0);
+    const mixLen = () => Math.max(8, Math.ceil((Math.max(0, vEnd(), ...allClips().map(([, c]) => endOf(c)), ...D.groups.map(g => S.groups[g.id].ev.after)) + 1) * 2) / 2);
     function follow(gid) {
       IDS.filter(id => T[id].g === gid).forEach(id => S.tracks[id].clips.forEach(c => {
         c.at = Math.max(0, EV(id)[c.on] + c.off);
@@ -246,6 +258,24 @@
     heads.append(hrul);
     const ruler = mk('canvas', 'mx-ruler'), rulBox = mk('div', 'mx-rul');
     rulBox.append(ruler); track.append(rulBox);
+    // The video: a real <video> at its own frame rate (Mock.video), muted, told where to be by the playhead; beside it
+    // IN THE GAME NOW lights each event while it runs. Its row's thumbnails come from a strip pagekit baked.
+    let view = null, vid = null, vmsg = null, pvSide = null, vclip = null, vcv = null, vle = null, vl = null, thumbs = null;
+    if (VID) {
+      view = mk('div', 'mx-view');
+      const pvBox = mk('div', 'mx-pvbox');
+      vid = Mock.video(VID.video, { controls: false, loop: false, autoplay: false, muted: true });
+      vid.className = 'mx-pv'; vid.preload = 'auto';
+      vmsg = mk('div', 'mx-vmsg', 'LOADING THE VIDEO'); pvSide = mk('div', 'mx-pvside');
+      pvBox.append(vid, vmsg); view.append(pvBox, pvSide);
+      const vh = mk('div', 'mx-vh'), n = mk('div', 'mx-tn');
+      n.append(mk('b', '', 'VIDEO'), mk('span', '', VID.name));
+      vh.append(mk('i', 'mx-vic', '▶'), n); heads.append(vh);
+      vl = mk('div', 'mx-vl'); vclip = mk('div', 'mx-vclip'); vcv = mk('canvas'); vle = mk('div', 'mx-edge mx-edge-l');
+      vle.title = 'Drag to trim the start of the video'; vclip.title = 'Drag to line the video up with the sound';
+      vclip.append(vcv, vle); vl.append(vclip); track.append(vl);
+      thumbs = new Image(); thumbs.decoding = 'async'; thumbs.src = VID.thumbs;
+    }
     const ph = mk('div', 'mx-ph'), range = mk('div', 'mx-range'), tip = mk('div', 'mx-tip');
     const slider = (lo, hi, val, label) => { const i = mk('input'); Object.assign(i, { type: 'range', min: lo, max: hi, step: 1, value: val }); i.setAttribute('aria-label', label); return i; };
 
@@ -318,7 +348,8 @@
     track.append(range, ph, tip);
     lanes.append(track); body.append(heads, lanes);
     const foot = mk('div', 'mx-foot');
-    root.replaceChildren(top_, body, foot);
+    root.classList.toggle('has-video', !!VID);
+    root.replaceChildren(...[top_, view, body, foot].filter(Boolean));
 
     // ---- a clip on its row: its element, kept in step with S
     function clipEl(id, c) {
@@ -348,6 +379,11 @@
       for (const k of MK) if (Math.abs(ev[k] - t) * pps <= MAG) return [ev[k], k];
       return [free ? t : Math.round(t / SNAP) * SNAP, null];
     }
+    // The video lines up with any group's trigger points.
+    function snapAny(t, free) {
+      for (const g of D.groups) { const ev = S.groups[g.id].ev; for (const k of MK) if (Math.abs(ev[k] - t) * pps <= MAG) return [ev[k], `${g.event.name} ${MKN[k]}`]; }
+      return [free ? t : Math.round(t / SNAP) * SNAP, null];
+    }
     // One drag: down on el, then move(event) until up; the tip hides and done() runs at the end.
     function drag(el, e0, move, done) {
       el.setPointerCapture(e0.pointerId); e0.preventDefault();
@@ -356,6 +392,25 @@
       el.addEventListener('pointerup', up);
       el.addEventListener('pointercancel', up);
     }
+    // Drag the video to line it up, or its left edge to start it later in (its end stays put).
+    if (VID) vclip.addEventListener('pointerdown', e0 => {
+      if (e0.button !== 0) return;
+      hold();
+      const trim = e0.target === vle, x0 = e0.clientX, o = { ...S.video }, v = S.video;
+      vclip.classList.add('drag');
+      drag(vclip, e0, e => {
+        const [t, k] = snapAny(o.at + (e.clientX - x0) / pps, e.shiftKey);
+        if (trim) {
+          const d = clamp(t - o.at, -o.in, VLEN - o.in - 1);
+          v.at = o.at + d; v.in = o.in + d;
+          say(`video starts ${f1(v.in)} s in${k ? ` · on ${k}` : ''}`, v.at, null, null, vl);
+        } else {
+          v.at = Math.max(0, t);
+          say(`video at ${f1(v.at)} s${k ? ` · on ${k}` : ''}`, v.at, null, null, vl);
+        }
+        layout(false);
+      }, () => { vclip.classList.remove('drag'); changed(); });
+    });
     function dragClip(id, e) {
       const { clip, lh, le, fi, fo } = e;
       clip.addEventListener('pointerdown', ev0 => {
@@ -450,8 +505,8 @@
         }, () => { el.classList.remove('drag'); IDS.filter(id => T[id].g === gid).forEach(retake); changed(); });
       });
     }
-    function say(text, t, id, gid) {
-      const ref = id ? lanesOf[id].lane : groupBoxes[gid].gl;
+    function say(text, t, id, gid, el) {
+      const ref = el || (id ? lanesOf[id].lane : groupBoxes[gid].gl);
       const top = ref.getBoundingClientRect().top - track.getBoundingClientRect().top;
       tip.textContent = text; tip.style.display = 'block'; tip.style.left = `${t * pps}px`; tip.style.top = `${Math.max(14, top)}px`;
     }
@@ -542,13 +597,72 @@
       b.held.textContent = ev.hold ? `∞ GAME DECIDES · PREVIEW ${f1(ev.end - ev.start)} S` : '';
       MK.forEach(k => { const f = flags[gid][k]; f.f.style.left = `${ev[k] * pps}px`; f.line.style.left = `${ev[k] * pps}px`; });
     }
+    // The video's row: its thumbnails at the zoom, one strip tile per VID.step s.
+    function placeVideo() {
+      if (!VID) return;
+      const w = Math.max(6, (VLEN - S.video.in) * pps), h = 44, k = dpr();
+      vclip.style.left = `${S.video.at * pps}px`; vclip.style.width = `${w}px`;
+      const W = Math.min(8000, Math.round(w * k));
+      vcv.width = W; vcv.height = h * k;
+      const c = vcv.getContext('2d'); c.setTransform(W / w, 0, 0, k, 0, 0); c.clearRect(0, 0, w, h);
+      if (!thumbs.complete || !thumbs.naturalWidth) return;
+      const th = thumbs.naturalHeight / VID.n, tw = h * VID.w / VID.h;
+      for (let x = 0; x < w; x += tw + 2) {
+        const i = Math.min(VID.n - 1, Math.floor((S.video.in + x / pps) / VID.step));
+        c.drawImage(thumbs, 0, i * th, thumbs.naturalWidth, th, x, 0, tw, h);
+      }
+    }
+    // Where the video should be at the playhead (s into the file), or -1 where it has none.
+    const vAt = p => { const vt = p - S.video.at + S.video.in; return vt >= S.video.in && vt < VLEN ? vt : -1; };
+    let lastP = -1, lastSide = 0;
+    // Keeps the <video> where the timeline says: playing while the mix plays, put back by a seek when it is more than
+    // VSEEK s off, else its rate nudged within VNUDGE of 1 (a seek stalls a frame or two; a nudge never shows), and
+    // sought while stopped so a scrub shows the right frame.
+    function drawView(force) {
+      if (!VID) return;
+      const p = now(), vt = vAt(p);
+      if (vt < 0) {
+        if (!vid.paused) vid.pause();
+        vmsg.textContent = 'NO VIDEO AT THIS POINT'; vmsg.hidden = false;
+      } else {
+        vmsg.hidden = vid.readyState >= 2; vmsg.textContent = 'LOADING THE VIDEO';
+        if (play) {
+          const d = vt - vid.currentTime;
+          if (vid.paused || Math.abs(d) > VSEEK) {
+            if (!vid.seeking) vid.currentTime = vt;
+            if (vid.paused) vid.play().catch(() => {});
+          } else vid.playbackRate = clamp(1 + d * 0.8, 1 - VNUDGE, 1 + VNUDGE);
+        } else {
+          if (!vid.paused) vid.pause();
+          if (Math.abs(vid.currentTime - vt) > 0.02 && !vid.seeking) vid.currentTime = vt;
+        }
+      }
+      if (!force && p === lastP) return;
+      lastP = p;
+      const t = performance.now();
+      if (!force && t - lastSide < 100) return;
+      lastSide = t;
+      const lines = [mk('b', '', 'IN THE GAME NOW')];
+      D.groups.forEach((g, gi) => {
+        const ev = S.groups[g.id].ev;
+        let k = null;
+        for (const m of MK) if (p >= ev[m]) k = m;
+        const over = p > ev.after + 0.5, r = mk('div', `mx-evnow${k && !over ? ' on' : ''}`);
+        r.style.setProperty('--gc', colOf(gi));
+        r.title = k && !over ? `${MKN[k]}: ${(g.event.why || {})[k] || ''}` : '';
+        r.append(mk('span', '', g.event.name), mk('em', '', !k ? `in ${f1(ev.lead - p)} s` : over ? 'over' : `${MKN[k]} ${sg1(p - ev[k])} s`));
+        lines.push(r);
+      });
+      lines.push(mk('small', '', vt >= 0 ? `VIDEO ${fmt(vt)} · ${VID.fps} FPS · ${VID.w}×${VID.h}` : 'VIDEO NOT PLAYING HERE'));
+      pvSide.replaceChildren(...lines);
+    }
     function layout(full = true) {
       const L = mixLen();
       if (fitMode) pps = clamp((lanes.clientWidth - 16) / L, lanes.clientWidth < 500 ? 36 : 8, 400);
       track.style.width = `${Math.max(lanes.clientWidth, L * pps)}px`;
       if (full) IDS.forEach(syncEls);
       D.groups.forEach(g => drawEvent(g.id));
-      drawRuler(); ui();
+      placeVideo(); drawRuler(); ui(); drawView(true);
     }
     function drawCurve() {
       const k = dpr(), w = 76, h = 34, c = curve.getContext('2d');
@@ -603,6 +717,7 @@
       const o = [], a = START;
       if (Math.abs(S.xfade - a.xfade) > 1e-6) o.push(`crossfade ${Math.round(a.xfade * 1000)} → ${Math.round(S.xfade * 1000)} ms`);
       if (S.master !== a.master) o.push(`master ${a.master} → ${S.master}`);
+      if (VID && (Math.abs(S.video.at - a.video.at) > 1e-3 || Math.abs(S.video.in - a.video.in) > 1e-3)) o.push(`video at ${f1(S.video.at)} s${S.video.in > 1e-3 ? `, from ${f1(S.video.in)} s in` : ''}`);
       const cd = (id, c) => {
         const w = [`${f1(c.at)} s @${MKN[c.on]} ${sg1(c.off)}`];
         if (c.lock) w.push(`held until ${MKN[c.lock]}`);
@@ -678,7 +793,14 @@
     bIn.addEventListener('click', () => { fitMode = false; pps = clamp(pps * 1.25, 8, 400); layout(); });
     lanes.addEventListener('pointerdown', e => { hold(); if (!e.target.closest('.mx-clip') && sel) { sel = null; ui(); } });
     addEventListener('resize', () => layout(), sig);
-    run.signal.addEventListener('abort', () => { retake(); play = null; if (ac) ac.close(); });
+    run.signal.addEventListener('abort', () => {
+      retake(); play = null; if (ac) ac.close();
+      if (vid) { vid.pause(); vid.removeAttribute('src'); vid.load(); }
+    });
+    if (VID) {
+      thumbs.addEventListener('load', placeVideo, { once: true, ...sig });
+      vid.addEventListener('loadeddata', () => drawView(true), sig);
+    }
 
     const part = root.dataset.part || 'mix';
     Mock.hostPart(part, { label: root.dataset.label || 'SOUND MIX', get: snap, set: apply, said });
@@ -686,6 +808,7 @@
     Mock.frame(() => {
       schedule();
       if (play) ui();
+      drawView();
       meter(mMeter, mAn, 'M');
       D.groups.forEach(g => meter(meters[g.id], gAn[g.id], g.id));
       const p = now();
@@ -699,7 +822,7 @@
       root, label: root.dataset.label || 'SOUND MIX', said, remove,
       space: () => toggle({ kind: 'mix' }),
       // for a page's own script and checks: the mix now, and where the playhead is
-      state: snap, playing: () => !!play, at: now,
+      state: snap, playing: () => !!play, at: now, video: () => vid,
     };
     return api;
   }

@@ -251,6 +251,46 @@ class Builder(unittest.TestCase):
         self.assertNotIn('@@MIXER_', doc)
         self.assertIn("Mock.hostPart(part", doc)
 
+    def test_mixer_video_goes_through_videos_with_its_thumbnails(self):
+        (self.dir / 'a.mp3').write_bytes(b'ID3' + b'\1' * 300)
+        (self.dir / 'v.mp4').write_bytes(b'\0' * 300)
+        (self.dir / 'strip.jpg').write_bytes(b'\xff\xd8' + b'\1' * 300)
+        ev = {'name': 'CRUISE', 'lead': 0, 'start': 1, 'end': 4, 'after': 5}
+        groups = [{'id': 'G1', 'name': 'BED', 'event': ev, 'tracks': [{'id': 'A', 'clip': 'a.mp3', 'name': 'Drone', 'at': 1}]}]
+        stubs = {'clip_peaks': lambda path: (2.0, [0, 99]),
+                 'video_info': lambda path: {'len': 40.7, 'fps': 30, 'w': 1280, 'h': 720},
+                 'video_thumbs': lambda path, length: (self.dir / 'strip.jpg', 82, 0.5)}
+        old = {k: getattr(pagekit, k) for k in stubs}
+        for k, f in stubs.items():
+            setattr(pagekit, k, f)  # no ffmpeg needed here
+        try:
+            p = Page('Mix', round=1, assets=self.dir, app_css=False)
+            p.videos({'other': 'v.mp4'})
+            p.mixer(groups, video={'clip': 'v.mp4', 'name': 'Fast travel'})
+            h = p.render()
+        finally:
+            for k, f in old.items():
+                setattr(pagekit, k, f)
+        self.assertEqual(h.count('id="mock-videos"'), 1)  # the page's videos and the mixer's in one table
+        vids = json.loads(h.split('id="mock-videos">', 1)[1].split('</script>', 1)[0])
+        self.assertEqual(set(vids), {'other', 'mix-video'})
+        v = json.loads(h.split('id="mix-data">', 1)[1].split('</script>', 1)[0])['video']
+        self.assertEqual((v['video'], v['name'], v['len'], v['fps'], v['n'], v['step']), ('mix-video', 'Fast travel', 40.7, 30, 82, 0.5))
+        self.assertTrue(v['thumbs'].startswith('@@IMG:') and 'strip.jpg' in v['thumbs'])
+
+    def test_video_thumbs_cuts_a_strip_from_a_real_video(self):
+        path = Path(__file__).resolve().parent / 'examples/mixer/video/fast-travel.mp4'
+        try:
+            info = pagekit.video_info(path)
+            strip, n, step = pagekit.video_thumbs(path, info['len'])
+        except SystemExit as e:
+            self.skipTest(str(e))  # no ffmpeg on this machine
+        self.assertEqual((info['fps'], info['w'], info['h'], n, step), (30, 1280, 720, 82, 0.5))
+        from PIL import Image
+        with Image.open(strip) as im:
+            self.assertEqual(im.width, pagekit.THUMB_W)
+            self.assertEqual(im.height, n * 72)
+
     def test_clip_peaks_reads_a_real_clip(self):
         clip = Path(__file__).resolve().parent / 'examples/mixer/clips/co5.mp3'
         try:
