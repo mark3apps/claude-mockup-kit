@@ -8,7 +8,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, '/home/user/claude-mockup-kit')
-from pagekit import Page, el, raw  # noqa: E402
+from pagekit import Page, el, img, raw  # noqa: E402
 
 RATE = 50  # waveform columns per second of clip
 
@@ -24,7 +24,7 @@ def peaks(path):
     return round(len(a) / 8000, 3), [round(99 * c / top) for c in cols]
 
 
-# The layout round 3 opened on; round 4 opens on Mark's round 3 send (start-r4.json) on top of it.
+# The layout round 3 opened on; round 5 opens on Mark's round 4 send (start-r5.json) on top of it.
 # event: game event, lead-up, start, end, after (s), whether the game decides its length, what fires each point;
 # sound: id, clip file, name, start, loop to (abs s; 0 = once), level, held until a trigger point (or None), fades
 GROUPS = [
@@ -62,34 +62,30 @@ for gid, gname, (ev, lead, start, end, after, hold, why), tracks in GROUPS:
         g['tracks'].append({'id': tid, 'clip': f, 'name': name, 'dur': dur, 'peaks': pk, 'at': at,
                             'len': round(to - at, 3) if to else dur, 'vol': vol, 'lock': lock, 'fi': fi, 'fo': fo})
     data['groups'].append(g)
-data['start'] = json.loads((HERE / 'start-r4.json').read_text())
+data['start'] = json.loads((HERE / 'start-r5.json').read_text())
+data['video'] = {'frames': 185, 'fps': 5, 'w': 544, 'h': 340, 'name': 'Fast travel today, recorded in the game'}
 
-p = Page('Sound Mixer', round=4, sub='ROUND 4 · SNAPPING, FADES INSIDE THE CLIP, MOVING WHOLE EVENTS', width=1320, app_css=False, assets=HERE)
-p.round(changed='', new='E4 E5', words='Round 3\'s parts are kept and this round opens on your round 3 mix. New: a clip\'s '
-        'start, end and both fade points snap to LEAD-UP, START, END and AFTER; a fade always sits inside the clip, so '
-        'adding one never makes it longer, held clips included; the ✕ is gone (Delete only); and you can drag a whole '
-        'event by its band.')
-p.lede('Each group sits on a game event with four trigger points the game fires: LEAD-UP, START, END and AFTER '
-       '(hover a flag for what fires it). Drag the band between them to move the whole event with all its sounds; '
-       'drag one flag to retime just that point. ∞ on a group means the game decides how long the event runs, so '
-       'START to END is a preview.')
+p = Page('Sound Mixer', round=5, sub='ROUND 5 · A VIDEO PREVIEW IN STEP WITH THE SOUND', width=1320, app_css=False, assets=HERE)
+p.round(changed='', new='V1', words='Opens on your round 4 mix. New: a video preview above the timeline, playing the '
+        'game\'s own fast-travel recording in step with the playhead, with its own row on the timeline so you can line '
+        'it up with the events.')
+p.lede('Press PLAY MIX and the preview shows the game at the playhead while you hear the mix; drag the ruler to scrub '
+       'both. Beside it, each game event shows where it is right now. The VIDEO row holds the recording: drag it to '
+       'line it up (it snaps to every event\'s trigger points), or drag its left edge to start it later in.')
 p.add(el('div', cls='mx', id='mx', data_look='A'))
-p.hint('Space plays and stops the mix; a group\'s ▶ plays its event. On a clip: drag the middle to move it, a top '
-       'corner to fade it, the left or right edge to trim or lengthen it (past its end it loops). Every one of these '
-       'snaps to the event\'s trigger points and to 0.1 s; hold Shift to place freely. ⌘-drag (Ctrl or Alt on '
-       'Windows) copies a clip on its row; click one and press Delete to remove it; double-click an empty spot to '
-       'put the sound there.')
+p.add(img('video/fast-travel.jpg', id='mxstrip', alt='', style='display:none'))
+p.hint('This recording is today\'s fast travel at 5 frames a second, 37 s from open space to the berth, so its '
+       'arrival lands well after the mix\'s ARRIVAL: slide the video, or the events, to match. In the kit a page '
+       'passes a video file the same way it passes sound clips, at its full frame rate.')
 
 p.h2('THIS ROUND')
-p.item('E4', 'SNAPPING, AND FADES INSIDE THE CLIP', points=(
-    'A clip\'s start, its end, the end of its fade in and the start of its fade out each snap to the event\'s '
-    'LEAD-UP, START, END and AFTER as you drag near them (the tip says which).',
-    'A fade always comes into the clip: dragging a corner never makes the clip longer. A clip held on END ends on '
-    'END, and its fade-out runs up to it, silent when END fires.'), verdict=True)
-p.item('E5', 'MOVING A WHOLE EVENT', points=(
-    'Drag the band on a group\'s row to slide the whole event, all four points and every sound hung on them, '
-    'along the timeline.',
-    'Drag a single flag (its label or line) to move just that point; the flags are wider to grab.'), verdict=True)
+p.item('V1', 'VIDEO PREVIEW, IN STEP WITH THE SOUND', points=(
+    'The preview draws the video\'s frame at the playhead every frame, so playing, stopping, scrubbing and a '
+    'group\'s ▶ all move picture and sound together.',
+    'The VIDEO row sits under the ruler: drag to move the video along the mix, drag its left edge to trim its start; '
+    'both snap to trigger points.',
+    'Beside the picture, each game event lights up while it runs and reads which point it is past ("CRUISE START '
+    '+3.2 s").'), verdict=True)
 p.sounds(clips)
 p.picks()
 p.add(el("script", raw(json.dumps(data, separators=(",", ":")).replace("</", "<\\/")), type='application/json', id='mxdata'))

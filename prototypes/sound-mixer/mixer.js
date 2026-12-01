@@ -15,7 +15,8 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // ---- the mix: every group is a game event with four trigger points the game fires; a sound row holds any number
 // of clips, each hung on a trigger point (its start keeps its offset from it) and optionally held on one (it runs
 // until that point fires, then plays its own fade-out). A clip: at, len, in (trimmed off its start), fi, fo (fades).
-const T = {}, S = { xfade: D.xfade, master: 80, groups: {}, tracks: {} };
+const T = {}, S = { xfade: D.xfade, master: 80, groups: {}, tracks: {}, video: { at: 0, in: 0 } };
+const VID = D.video, VLEN = VID.frames / VID.fps;
 let uid = 1;
 D.groups.forEach((g, gi) => {
   S.groups[g.id] = { vol: 100, mute: false, solo: false, ev: { lead: g.event.lead, start: g.event.start, end: g.event.end, after: g.event.after, hold: !!g.event.hold } };
@@ -39,6 +40,7 @@ if (D.start) {
   Object.entries(D.start.tracks || {}).forEach(([k, t]) => { if (S.tracks[k]) Object.assign(S.tracks[k], t); });
   if (D.start.xfade != null) S.xfade = D.start.xfade;
   if (D.start.master != null) S.master = D.start.master;
+  if (D.start.video) Object.assign(S.video, D.start.video);
   IDS.forEach(id => S.tracks[id].clips.forEach(c => { c.in = c.in || 0; c.fi = c.fi || 0; c.fo = c.fo || 0; uid = Math.max(uid, c.u + 1); }));
 }
 const snap = () => JSON.parse(JSON.stringify(S));
@@ -48,7 +50,8 @@ const piece = (id, c) => dur(id) - c.in;
 const looped = (id, c) => c.len > piece(id, c) + 1e-3;
 const endOf = c => c.at + c.len;
 const allClips = () => IDS.flatMap(id => S.tracks[id].clips.map(c => [id, c]));
-const mixLen = () => Math.max(8, Math.ceil((Math.max(0, ...allClips().map(([, c]) => endOf(c)), ...D.groups.map(g => S.groups[g.id].ev.after)) + 1) * 2) / 2);
+const vEnd = () => S.video.at + VLEN - S.video.in;
+const mixLen = () => Math.max(8, Math.ceil((Math.max(0, vEnd(), ...allClips().map(([, c]) => endOf(c)), ...D.groups.map(g => S.groups[g.id].ev.after)) + 1) * 2) / 2);
 const xOf = (id, c) => Math.min(S.xfade, piece(id, c) * 0.45);
 // A held clip runs until its trigger point fires; its fade-out sits inside it, ending on that point (round 3: a fade
 // never makes a clip longer).
@@ -200,13 +203,23 @@ const mMeter = mk('canvas', 'mx-meter');
   const mBox = mk('div', 'mx-ctl mx-master'); mBox.append(mk('span', 'mx-lab', 'MASTER'), mv, mMeter);
   top_.append(tp, time, mk('div', 'mx-sp'), xfBox, mBox);
 }
+// ---- the video: a recording from the game, its frame at the playhead shown in the preview
+const strip = document.getElementById('mxstrip');
+const view = mk('div', 'mx-view'), pv = mk('canvas', 'mx-pv'), pvSide = mk('div', 'mx-pvside');
+pv.width = VID.w; pv.height = VID.h;
+view.append(pv, pvSide);
 const body = mk('div', 'mx-body'), heads = mk('div', 'mx-heads'), lanes = mk('div', 'mx-lanes'), track = mk('div', 'mx-track');
 const hrul = mk('div', 'mx-hrul');
 const bFit = btn('', 'FIT', 'Fit the whole mix'), bOut = btn('', '−', 'Zoom out'), bIn = btn('', '+', 'Zoom in');
 { const z = mk('div', 'mx-ctl'); z.append(bOut, bFit, bIn); hrul.append(mk('span', 'mx-lab', 'EVENTS AND SOUNDS'), z); }
 heads.append(hrul);
+const vh = mk('div', 'mx-vh'); { const n = mk('div', 'mx-tn'); n.append(mk('b', '', 'VIDEO'), mk('span', '', VID.name)); vh.append(mk('i', 'mx-vic', '▶'), n); }
+heads.append(vh);
 const ruler = mk('canvas', 'mx-ruler'), rulBox = mk('div', 'mx-rul');
 rulBox.append(ruler); track.append(rulBox);
+const vl = mk('div', 'mx-vl'), vclip = mk('div', 'mx-vclip'), vcv = mk('canvas'), vle = mk('div', 'mx-edge mx-edge-l');
+vle.title = 'Drag to trim the start of the video'; vclip.title = 'Drag to line the video up with the sound';
+vclip.append(vcv, vle); vl.append(vclip); track.append(vl);
 const ph = mk('div', 'mx-ph'), range = mk('div', 'mx-range'), tip = mk('div', 'mx-tip');
 const meters = {};
 const range_ = (lo, hi, val, label) => { const i = mk('input'); Object.assign(i, { type: 'range', min: lo, max: hi, step: 1, value: val }); i.setAttribute('aria-label', label); return i; };
@@ -278,7 +291,7 @@ D.groups.forEach(g => {
 track.append(range, ph, tip);
 lanes.append(track); body.append(heads, lanes);
 const foot = mk('div', 'mx-foot');
-root.replaceChildren(top_, body, foot);
+root.replaceChildren(top_, view, body, foot);
 
 // ---- a clip on its row: its element, kept in step with S
 function clipEl(id, c) {
@@ -307,6 +320,33 @@ function snapT(id, t, free) {
   for (const k of MK) if (Math.abs(ev[k] - t) * pps <= MAG) return [ev[k], k];
   return [free ? t : Math.round(t / SNAP) * SNAP, null];
 }
+function snapAny(t, free) {
+  for (const g of D.groups) { const ev = S.groups[g.id].ev; for (const k of MK) if (Math.abs(ev[k] - t) * pps <= MAG) return [ev[k], `${g.event.name} ${MKN[k]}`]; }
+  return [free ? t : Math.round(t / SNAP) * SNAP, null];
+}
+vclip.addEventListener('pointerdown', e0 => {
+  if (e0.button !== 0) return;
+  const trim = e0.target === vle, x0 = e0.clientX, o = { ...S.video }, v = S.video;
+  vclip.setPointerCapture(e0.pointerId); vclip.classList.add('drag'); e0.preventDefault();
+  const move = e => {
+    const dt = (e.clientX - x0) / pps;
+    if (trim) {
+      const [t] = snapAny(o.at + dt, e.shiftKey);
+      const d = clamp(t - o.at, -o.in, VLEN - o.in - 1);
+      v.at = o.at + d; v.in = o.in + d;
+      say(`video starts ${f1(v.in)} s in`, v.at, null, null, vl);
+    } else {
+      const [t, k] = snapAny(o.at + dt, e.shiftKey);
+      v.at = Math.max(0, t);
+      say(`video at ${f1(v.at)} s${k ? ` · on ${k}` : ''}`, v.at, null, null, vl);
+    }
+    placeVideo(); layout(false);
+  };
+  const up = () => { vclip.removeEventListener('pointermove', move); vclip.classList.remove('drag'); tip.style.display = 'none'; changed(); };
+  vclip.addEventListener('pointermove', move);
+  vclip.addEventListener('pointerup', up, { once: true });
+  vclip.addEventListener('pointercancel', up, { once: true });
+});
 function dragClip(id, e) {
   const { clip, lh, le, fi, fo } = e;
   clip.addEventListener('pointerdown', ev0 => {
@@ -413,8 +453,8 @@ function dragEvent(gid, el) {
     el.addEventListener('pointercancel', up, { once: true });
   });
 }
-function say(text, t, id, gid) {
-  const g = gid || T[id].g, ref = id ? lanesOf[id].lane : groupBoxes[g].gl;
+function say(text, t, id, gid, el) {
+  const ref = el || (id ? lanesOf[id].lane : groupBoxes[gid || T[id].g].gl);
   const top = ref.getBoundingClientRect().top - track.getBoundingClientRect().top;
   tip.textContent = text; tip.style.display = 'block'; tip.style.left = `${t * pps}px`; tip.style.top = `${Math.max(14, top)}px`;
 }
@@ -484,6 +524,46 @@ function wave(id, c) {
   if (c.fi > 0.01) { const b = c.fi * pps; shade(0, b, Math.sin); arc(0, b, Math.sin, '#ffffff'); }
   if (c.fo > 0.01) { const a = (c.len - c.fo) * pps; shade(a, w, Math.cos); arc(a, w, Math.cos, '#ffffff'); }
 }
+const frameH = () => (strip && strip.naturalWidth ? strip.naturalWidth * VID.h / VID.w : 0);
+function frameAt(p) { const vt = p - S.video.at + S.video.in; return vt >= S.video.in && vt < VLEN ? Math.min(VID.frames - 1, Math.floor(vt * VID.fps)) : -1; }
+function placeVideo() {
+  const w = Math.max(6, (VLEN - S.video.in) * pps), h = 44, k = dpr();
+  vclip.style.left = `${S.video.at * pps}px`; vclip.style.width = `${w}px`;
+  const W = Math.min(8000, Math.round(w * k)); vcv.width = W; vcv.height = h * k;
+  const c = vcv.getContext('2d'); c.setTransform(W / w, 0, 0, k, 0, 0); c.clearRect(0, 0, w, h);
+  const fh = frameH();
+  if (!fh) return;
+  const tw = h * VID.w / VID.h;
+  for (let x = 0; x < w; x += tw + 2) {
+    const f = Math.min(VID.frames - 1, Math.floor((S.video.in + x / pps) * VID.fps));
+    c.drawImage(strip, 0, f * fh, strip.naturalWidth, fh, x, 0, tw, h);
+  }
+}
+let shown = -2, lastP = -1;
+function drawView(force) {
+  const p = now(), f = frameAt(p), fh = frameH();
+  if (!force && p === lastP) return;
+  lastP = p;
+  if (f !== shown || force) {
+    shown = f;
+    const c = pv.getContext('2d');
+    c.fillStyle = '#05040b'; c.fillRect(0, 0, VID.w, VID.h);
+    if (f >= 0 && fh) c.drawImage(strip, 0, f * fh, strip.naturalWidth, fh, 0, 0, VID.w, VID.h);
+    else { c.fillStyle = 'rgba(220,210,255,.5)'; c.font = '600 16px ui-monospace, Menlo, monospace'; c.textAlign = 'center'; c.fillText(fh ? 'NO VIDEO AT THIS POINT' : 'LOADING THE VIDEO', VID.w / 2, VID.h / 2); }
+  }
+  const rows_ = [mk('b', '', 'IN THE GAME NOW')];
+  D.groups.forEach(g => {
+    const ev = S.groups[g.id].ev;
+    let k = null;
+    for (const m of MK) if (p >= ev[m]) k = m;
+    const done = p > ev.after + 0.5, r = mk('div', `mx-evnow${k && !done ? ' on' : ''}`);
+    r.style.setProperty('--gc', COL[D.groups.indexOf(g) % 3]);
+    r.append(mk('span', '', g.event.name), mk('em', '', !k ? `in ${f1(ev.lead - p)} s` : done ? 'over' : `${MKN[k]} ${sg1(p - ev[k])} s`));
+    rows_.push(r);
+  });
+  rows_.push(mk('small', '', f >= 0 ? `VIDEO ${fmt(f / VID.fps)} · FRAME ${f + 1} OF ${VID.frames}` : 'VIDEO NOT PLAYING HERE'));
+  pvSide.replaceChildren(...rows_);
+}
 function drawRuler() {
   const L = mixLen(), w = Math.max(lanes.clientWidth, L * pps), h = 30, k = dpr();
   ruler.width = Math.round(w * k); ruler.height = h * k; ruler.style.width = `${w}px`;
@@ -514,7 +594,7 @@ function layout(full = true) {
   track.style.width = `${Math.max(lanes.clientWidth, L * pps)}px`;
   if (full) IDS.forEach(syncEls);
   D.groups.forEach(g => drawEvent(g.id));
-  drawRuler(); ui();
+  placeVideo(); drawRuler(); ui(); drawView(true);
 }
 function drawCurve() {
   const k = dpr(), w = 76, h = 34, c = curve.getContext('2d');
@@ -572,6 +652,7 @@ function said() {
   const o = [], a = START;
   if (Math.abs(S.xfade - a.xfade) > 1e-6) o.push(`crossfade ${Math.round(a.xfade * 1000)} → ${Math.round(S.xfade * 1000)} ms`);
   if (S.master !== a.master) o.push(`master ${a.master} → ${S.master}`);
+  if (Math.abs(S.video.at - a.video.at) > 1e-3 || Math.abs(S.video.in - a.video.in) > 1e-3) o.push(`video at ${f1(S.video.at)} s${S.video.in > 1e-3 ? `, from ${f1(S.video.in)} s in` : ''}`);
   const cd = (id, c) => {
     const w = [`${f1(c.at)} s @${MKN[c.on]} ${sg1(c.off)}`];
     if (c.lock) w.push(`held until ${MKN[c.lock]}`);
@@ -617,6 +698,7 @@ function apply(v) {
   if (!v) return;
   if (v.xfade != null) S.xfade = clamp(Number(v.xfade) || 0, 0, 1);
   if (v.master != null) S.master = clamp(Number(v.master) || 0, 0, 100);
+  if (v.video) Object.assign(S.video, v.video);
   Object.entries(v.groups || {}).forEach(([k, g]) => { if (S.groups[k]) Object.assign(S.groups[k], g, { ev: { ...S.groups[k].ev, ...(g.ev || {}) } }); });
   Object.entries(v.tracks || {}).forEach(([k, t]) => {
     if (!S.tracks[k]) return;
@@ -659,9 +741,11 @@ addEventListener('resize', () => layout());
 window.__mxStop = () => stop();
 
 sync(); colours(); changed(true);
+if (strip && !strip.complete) strip.addEventListener('load', () => layout(), { once: true });
 Mock.frame(() => {
   schedule();
   if (play) ui();
+  drawView();
   meter(mMeter, mAn, 'M');
   D.groups.forEach(g => meter(meters[g.id], gAn[g.id], g.id));
   const p = now();
