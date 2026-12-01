@@ -206,6 +206,8 @@ const mMeter = mk('canvas', 'mx-meter');
 // ---- the video: a recording from the game, its frame at the playhead shown in the preview
 const strip = document.getElementById('mxstrip');
 const view = mk('div', 'mx-view'), pv = mk('canvas', 'mx-pv'), pvSide = mk('div', 'mx-pvside');
+const bSmooth = btn('on', `SMOOTH ${VID.fps} FPS`, 'Blend between the recording\'s frames');
+bSmooth.addEventListener('click', () => { smooth = !smooth; bSmooth.classList.toggle('on', smooth); drawView(true); });
 pv.width = VID.w; pv.height = VID.h;
 view.append(pv, pvSide);
 const body = mk('div', 'mx-body'), heads = mk('div', 'mx-heads'), lanes = mk('div', 'mx-lanes'), track = mk('div', 'mx-track');
@@ -525,7 +527,22 @@ function wave(id, c) {
   if (c.fo > 0.01) { const a = (c.len - c.fo) * pps; shade(a, w, Math.cos); arc(a, w, Math.cos, '#ffffff'); }
 }
 const frameH = () => (strip && strip.naturalWidth ? strip.naturalWidth * VID.h / VID.w : 0);
-function frameAt(p) { const vt = p - S.video.at + S.video.in; return vt >= S.video.in && vt < VLEN ? Math.min(VID.frames - 1, Math.floor(vt * VID.fps)) : -1; }
+function frameAt(p) { const vt = p - S.video.at + S.video.in; return vt >= S.video.in && vt < VLEN ? Math.min(VID.frames - 1, vt * VID.fps) : -1; }
+// Each frame is cut once into its own bitmap: drawing straight from the 63,000 px tall strip makes the browser work on
+// the whole strip every draw.
+const bmp = [];
+function frame(f) {
+  if (bmp[f] || !strip || !strip.naturalWidth || !window.createImageBitmap) return bmp[f] && bmp[f] !== 1 ? bmp[f] : null;
+  bmp[f] = 1;
+  createImageBitmap(strip, 0, Math.round(f * frameH()), strip.naturalWidth, Math.round(frameH())).then(b => { bmp[f] = b; shown = -2; }, () => { bmp[f] = 0; });
+  return null;
+}
+function frameDraw(c, f, x, y, w, h) {
+  const b = frame(f);
+  if (b) c.drawImage(b, x, y, w, h);
+  else if (frameH()) c.drawImage(strip, 0, f * frameH(), strip.naturalWidth, frameH(), x, y, w, h);
+}
+let smooth = true;
 function placeVideo() {
   const w = Math.max(6, (VLEN - S.video.in) * pps), h = 44, k = dpr();
   vclip.style.left = `${S.video.at * pps}px`; vclip.style.width = `${w}px`;
@@ -536,19 +553,25 @@ function placeVideo() {
   const tw = h * VID.w / VID.h;
   for (let x = 0; x < w; x += tw + 2) {
     const f = Math.min(VID.frames - 1, Math.floor((S.video.in + x / pps) * VID.fps));
-    c.drawImage(strip, 0, f * fh, strip.naturalWidth, fh, x, 0, tw, h);
+    frameDraw(c, f, x, 0, tw, h);
   }
 }
 let shown = -2, lastP = -1;
 function drawView(force) {
-  const p = now(), f = frameAt(p), fh = frameH();
-  if (!force && p === lastP) return;
+  const p = now(), ff = frameAt(p), f = ff < 0 ? -1 : Math.floor(ff), fh = frameH();
+  if (!force && p === lastP && shown !== -2) return;
   lastP = p;
-  if (f !== shown || force) {
-    shown = f;
+  const key = smooth ? ff : f;
+  if (key !== shown || force) {
+    shown = key;
     const c = pv.getContext('2d');
-    c.fillStyle = '#05040b'; c.fillRect(0, 0, VID.w, VID.h);
-    if (f >= 0 && fh) c.drawImage(strip, 0, f * fh, strip.naturalWidth, fh, 0, 0, VID.w, VID.h);
+    c.globalAlpha = 1; c.fillStyle = '#05040b'; c.fillRect(0, 0, VID.w, VID.h);
+    if (f >= 0 && fh) {
+      frameDraw(c, f, 0, 0, VID.w, VID.h);
+      // a 5 fps recording holds each picture for 0.2 s; blending into the next one keeps the motion moving between them
+      const a = ff - f;
+      if (smooth && a > 0.01 && f + 1 < VID.frames) { c.globalAlpha = a; frameDraw(c, f + 1, 0, 0, VID.w, VID.h); c.globalAlpha = 1; }
+    }
     else { c.fillStyle = 'rgba(220,210,255,.5)'; c.font = '600 16px ui-monospace, Menlo, monospace'; c.textAlign = 'center'; c.fillText(fh ? 'NO VIDEO AT THIS POINT' : 'LOADING THE VIDEO', VID.w / 2, VID.h / 2); }
   }
   const rows_ = [mk('b', '', 'IN THE GAME NOW')];
@@ -561,8 +584,8 @@ function drawView(force) {
     r.append(mk('span', '', g.event.name), mk('em', '', !k ? `in ${f1(ev.lead - p)} s` : done ? 'over' : `${MKN[k]} ${sg1(p - ev[k])} s`));
     rows_.push(r);
   });
-  rows_.push(mk('small', '', f >= 0 ? `VIDEO ${fmt(f / VID.fps)} · FRAME ${f + 1} OF ${VID.frames}` : 'VIDEO NOT PLAYING HERE'));
-  pvSide.replaceChildren(...rows_);
+  rows_.push(mk('small', '', f >= 0 ? `VIDEO ${fmt(ff / VID.fps)} · FRAME ${f + 1} OF ${VID.frames}` : 'VIDEO NOT PLAYING HERE'));
+  pvSide.replaceChildren(...rows_, bSmooth);
 }
 function drawRuler() {
   const L = mixLen(), w = Math.max(lanes.clientWidth, L * pps), h = 30, k = dpr();
@@ -741,7 +764,8 @@ addEventListener('resize', () => layout());
 window.__mxStop = () => stop();
 
 sync(); colours(); changed(true);
-if (strip && !strip.complete) strip.addEventListener('load', () => layout(), { once: true });
+const cut = () => { for (let f = 0; f < VID.frames; f++) frame(f); layout(); };
+if (strip && !strip.complete) strip.addEventListener('load', cut, { once: true }); else cut();
 Mock.frame(() => {
   schedule();
   if (play) ui();

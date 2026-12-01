@@ -2,7 +2,7 @@
   --bg: #0b0816; --panel: #141024; --panel2: #1b1530; --line: #2e2548; --line2: #463a6c; --ink: #e8e0ff; --dim: rgba(200, 186, 240, .6);
   --acc: #ffc964; --acc-ink: #1a1206; --head: 440px; --rowh: 54px; --grph: 50px; --rulh: 30px; --glow: none; --rad: 10px;
   margin: 14px 0 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; color: var(--ink);
-  font: 500 13px/1.2 var(--k-ui); box-shadow: 0 18px 50px rgba(0, 0, 0, .45); overflow: hidden; user-select: none; -webkit-user-select: none;
+  font: 500 13px/1.2 var(--k-ui); box-shadow: 0 18px 50px rgba(0, 0, 0, .45); overflow: clip; user-select: none; -webkit-user-select: none;
 }
 .mx[data-look="B"] {
   --bg: #04060c; --panel: #08101d; --panel2: #0c1728; --line: #12304a; --line2: #1d4f73; --ink: #dff6ff; --dim: rgba(160, 214, 240, .62);
@@ -163,3 +163,17 @@ canvas.mx-pv { width: 100%; height: auto; aspect-ratio: 544 / 340; display: bloc
 .mx-vclip.drag { cursor: grabbing; box-shadow: 0 0 0 1px var(--gc), 0 8px 22px rgba(0, 0, 0, .5); }
 .mx-vclip .mx-edge { top: 0; }
 @media (max-width: 700px) { .mx-view { grid-template-columns: 1fr; padding: 10px; } }
+
+/* the video stays on screen: beside the timeline on a wide screen, pinned above it otherwise */
+.mx { display: grid; grid-template-columns: minmax(0, 1fr); }
+.mx-view { position: sticky; top: 0; z-index: 8; }
+.mx-pvside button { align-self: flex-start; height: 26px; font-size: 11px; }
+@media (max-width: 1499px) {
+  .mx-view { grid-template-columns: minmax(0, 420px) minmax(200px, 1fr); }
+  canvas.mx-pv { max-height: 32vh; width: auto; max-width: 100%; }
+}
+@media (min-width: 1500px) {
+  .mx { grid-template-columns: clamp(420px, 30vw, 720px) minmax(0, 1fr); grid-template-areas: "top top" "view body" "view foot"; }
+  .mx-top { grid-area: top; } .mx-body { grid-area: body; } .mx-foot { grid-area: foot; }
+  .mx-view { grid-area: view; grid-template-columns: 1fr; align-self: start; top: 0; border-bottom: 0; border-right: 1px solid var(--line); }
+}

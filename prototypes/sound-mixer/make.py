@@ -62,30 +62,33 @@ for gid, gname, (ev, lead, start, end, after, hold, why), tracks in GROUPS:
         g['tracks'].append({'id': tid, 'clip': f, 'name': name, 'dur': dur, 'peaks': pk, 'at': at,
                             'len': round(to - at, 3) if to else dur, 'vol': vol, 'lock': lock, 'fi': fi, 'fo': fo})
     data['groups'].append(g)
-data['start'] = json.loads((HERE / 'start-r5.json').read_text())
+data['start'] = json.loads((HERE / 'start-r5.json').read_text())  # round 5 sent no mix changes
 data['video'] = {'frames': 185, 'fps': 5, 'w': 544, 'h': 340, 'name': 'Fast travel today, recorded in the game'}
 
-p = Page('Sound Mixer', round=5, sub='ROUND 5 · A VIDEO PREVIEW IN STEP WITH THE SOUND', width=1320, app_css=False, assets=HERE)
-p.round(changed='', new='V1', words='Opens on your round 4 mix. New: a video preview above the timeline, playing the '
-        'game\'s own fast-travel recording in step with the playhead, with its own row on the timeline so you can line '
-        'it up with the events.')
+p = Page('Sound Mixer', round=6, sub='ROUND 6 · SMOOTHER VIDEO THAT STAYS ON SCREEN', width=2600, app_css=False, assets=HERE)
+p.round(changed='V1', words='Why the video did not look real time: it is in step (measured: after 6 s of play the playhead '
+        'and the video both read 6.0 s), but the recording has only 5 pictures a second, so each one holds for a fifth '
+        'of a second and the ship jumps between them, which reads as slow and jerky. Now it blends each picture into the '
+        'next (SMOOTH 5 FPS, on by default), and each frame is cut out of the recording once instead of drawn from the '
+        'whole 63,000 px strip every time. The video now stays on screen: beside the timeline on a wide screen, pinned '
+        'above it on a narrower one.')
 p.lede('Press PLAY MIX and the preview shows the game at the playhead while you hear the mix; drag the ruler to scrub '
-       'both. Beside it, each game event shows where it is right now. The VIDEO row holds the recording: drag it to '
-       'line it up (it snaps to every event\'s trigger points), or drag its left edge to start it later in.')
+       'both. The VIDEO row holds the recording: drag it to line it up (it snaps to every event\'s trigger points), '
+       'or drag its left edge to start it later in.')
 p.add(el('div', cls='mx', id='mx', data_look='A'))
 p.add(img('video/fast-travel.jpg', id='mxstrip', alt='', style='display:none'))
-p.hint('This recording is today\'s fast travel at 5 frames a second, 37 s from open space to the berth, so its '
-       'arrival lands well after the mix\'s ARRIVAL: slide the video, or the events, to match. In the kit a page '
-       'passes a video file the same way it passes sound clips, at its full frame rate.')
+p.hint('The recording is today\'s fast travel, 37 s from open space to the berth, captured at 5 frames a second. A '
+       'recording made for this tool would be a real video at the game\'s frame rate, which the kit would play as a '
+       'video file in step with the playhead; this one is the 5 fps capture an earlier round made.')
 
 p.h2('THIS ROUND')
 p.item('V1', 'VIDEO PREVIEW, IN STEP WITH THE SOUND', points=(
-    'The preview draws the video\'s frame at the playhead every frame, so playing, stopping, scrubbing and a '
-    'group\'s ▶ all move picture and sound together.',
-    'The VIDEO row sits under the ruler: drag to move the video along the mix, drag its left edge to trim its start; '
-    'both snap to trigger points.',
-    'Beside the picture, each game event lights up while it runs and reads which point it is past ("CRUISE START '
-    '+3.2 s").'), verdict=True)
+    'The picture at the playhead is drawn every frame; with SMOOTH on, each of the recording\'s 5 pictures a second '
+    'blends into the next, so the ship glides instead of jumping.',
+    'The preview stays on screen while you scroll: on a screen 1,500 px or wider it sits in the empty space to the '
+    'left of the timeline at full height; narrower, it is pinned above the timeline.',
+    'Beside it each game event lights up while it runs, and the VIDEO row lines the recording up with the events.'),
+    verdict=True)
 p.sounds(clips)
 p.picks()
 p.add(el("script", raw(json.dumps(data, separators=(",", ":")).replace("</", "<\\/")), type='application/json', id='mxdata'))
