@@ -185,6 +185,7 @@ class Page:
         self.general_ = None
         self.questions_ = []
         self.sounds_, self.sound_el = {}, None
+        self.videos_, self.video_el = {}, None
 
     # ---- where things go
     @property
@@ -424,8 +425,12 @@ class Page:
         each at most), served with byte ranges so the reviewer can seek."""
         for path in clips.values():
             build_media_type(path, video=True)
-        body = json.dumps({k: f'@@VID:{v}@@' for k, v in clips.items()}).replace('</', '<\\/')
-        return self.add(el('script', raw(body), type='application/json', id='mock-videos'))
+        self.videos_.update(clips)
+        body = raw(json.dumps({k: f'@@VID:{v}@@' for k, v in self.videos_.items()}).replace('</', '<\\/'))
+        if self.video_el is None:  # one #mock-videos for every call, a mixer's video among them
+            self.video_el = self.add(el('script', type='application/json', id='mock-videos'))
+        self.video_el.kids = [body]
+        return self.video_el
 
     def costs(self, data, id='chart', src='costs', item=None, name=None):
         """A cost chart: data is the chart's JSON (a dict, or a path to a .json file); item labels it."""
@@ -437,7 +442,7 @@ class Page:
             self.items_.append((item, name or (data.get('title', '') if isinstance(data, dict) else '')))
         return box
 
-    def mixer(self, groups, start=None, xfade=0.27, master=80, id='mix', label='SOUND MIX'):
+    def mixer(self, groups, start=None, xfade=0.27, master=80, id='mix', label='SOUND MIX', video=None):
         """A sound mixer (README: Sound mixer). groups: [{id, name, event, tracks}], each group tied to a game event
         {name, lead, start, end, after (s), hold (the game decides its length), why: {lead|start|end|after: what fires
         it}}; tracks: [{id, clip (a path), name, at (s), len (s; longer than the clip loops it; default the clip),
@@ -445,7 +450,9 @@ class Page:
         unique across the mixer. start: a mix a send carried (a dict, or a path to its .json) to open on; xfade: the
         loop crossfade (s); master: the master level. Each clip's waveform is baked here with ffmpeg (a hosted page
         can't read a clip's bytes) and the clips go through sounds(). The mix is the page's hosted part `mix`
-        (`mix:ID` for a second mixer), labelled label."""
+        (`mix:ID` for a second mixer), labelled label. video: a recording of the game to play in step with the
+        playhead, a path to an H.264 .mp4 (or {'clip': path, 'name': words}); it goes through videos(), and its
+        VIDEO row's thumbnails are baked here with ffmpeg (README: Sound mixer)."""
         self.part('MIXER')
         n = sum(1 for e in self.root.walk() if e.attrs.get('class') == 'mx')
         gids, tids, clips, data = set(), set(), {}, {'rate': PEAK_RATE, 'xfade': xfade, 'master': master, 'groups': []}
@@ -474,6 +481,15 @@ class Page:
         if start is not None:
             data['start'] = start if isinstance(start, dict) else json.loads((self.assets / start).read_text())
         self.sounds(clips)
+        if video is not None:
+            v = video if isinstance(video, dict) else {'clip': video}
+            build_media_type(v['clip'], video=True)
+            info = video_info(self.assets / v['clip'])
+            strip, n, step = video_thumbs(self.assets / v['clip'], info['len'])
+            vname = f'{id}-video'
+            self.videos({vname: v['clip']})
+            data['video'] = dict(info, video=vname, name=v.get('name') or Path(v['clip']).stem,
+                                 thumbs=f'@@IMG:{strip}|q=80@@', n=n, step=step)
         src = f'{id}-data'
         box = self.add(el('div', cls='mx', id=id, data_src=src, data_part='mix' if not n else f'mix:{id}', data_label=label))
         self.add(el('script', raw(json.dumps(data, separators=(',', ':')).replace('</', '<\\/')), type='application/json', id=src))
@@ -766,6 +782,57 @@ def clip_peaks(path):
     cols = [max((abs(x) for x in a[i:i + step]), default=0) for i in range(0, len(a), step)]
     top = max(cols, default=0) or 1
     return round(len(a) / 8000, 3), [round(99 * c / top) for c in cols]
+
+
+THUMB_W, THUMB_STEP, THUMB_MAX = 128, 0.5, 400  # the VIDEO row's thumbnails: px wide, one per THUMB_STEP s, at most
+
+
+def video_info(path):
+    """{len (s), fps, w, h} of a video, read with ffprobe."""
+    import subprocess
+    try:
+        out = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+                              'stream=width,height,r_frame_rate:format=duration', '-of', 'json', str(path)],
+                             capture_output=True, text=True, check=True).stdout
+    except FileNotFoundError:
+        raise SystemExit('mixer: ffprobe (with ffmpeg) is needed to read the video')
+    except subprocess.CalledProcessError as e:
+        raise SystemExit(f'mixer: ffprobe could not read {path}: {e.stderr.strip()}')
+    pr = json.loads(out)
+    if not pr.get('streams'):
+        raise SystemExit(f'mixer: {path} has no video stream')
+    vs = pr['streams'][0]
+    num, _, den = vs['r_frame_rate'].partition('/')
+    return {'len': round(float(pr['format']['duration']), 2), 'fps': round(int(num) / int(den or 1)),
+            'w': vs['width'], 'h': vs['height']}
+
+
+def video_thumbs(path, length):
+    """(strip path, tiles, s per tile): one THUMB_W px frame every THUMB_STEP s (wider apart past THUMB_MAX tiles),
+    stacked top to bottom in one JPEG, baked once per video into the temp folder."""
+    import math
+    import subprocess
+    import tempfile
+    step = THUMB_STEP
+    while math.ceil(length / step) > THUMB_MAX:
+        step *= 2
+    n = max(1, math.ceil(length / step))
+    data = Path(path).read_bytes()
+    stem = re.sub(r'[^a-z0-9]+', '-', Path(path).stem.lower()).strip('-')[:40] or 'video'
+    out = Path(tempfile.gettempdir()) / 'mockup-kit-thumbs' / f'{stem}-thumbs-{hashlib.sha1(data).hexdigest()[:12]}-{step:g}.jpg'
+    if not out.exists():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_suffix('.part.jpg')
+        try:
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(path), '-vf',
+                            f'fps={1 / step},scale={THUMB_W}:-2,tile=1x{n}', '-frames:v', '1', '-q:v', '5', str(tmp)],
+                           capture_output=True, check=True)
+        except FileNotFoundError:
+            raise SystemExit('mixer: ffmpeg is needed to bake the video\'s thumbnails')
+        except subprocess.CalledProcessError as e:
+            raise SystemExit(f'mixer: ffmpeg could not cut thumbnails from {path}: {e.stderr.decode(errors="replace").strip()}')
+        tmp.replace(out)
+    return out, n, step
 
 
 CTYPE = {'png': 'image/png', 'jpg': 'image/jpeg', 'webp': 'image/webp', 'json': 'application/json', 'txt': 'text/plain',

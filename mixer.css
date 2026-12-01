@@ -1,8 +1,8 @@
 /* Sound mixer (mixer.js, pagekit's mixer()): a dark panel with mono caps labels. The tokens below
-   are the whole palette; --g1..--g3 colour the groups in order (amber, cyan, coral), round again after the third. */
+   are the whole palette; --g1..--g3 colour the groups in order (amber, cyan, coral), round again after the third; --gv the VIDEO row. */
 .mx {
   --bg: #0b0816; --panel: #141024; --panel2: #1b1530; --line: #2e2548; --line2: #463a6c; --ink: #e8e0ff; --dim: rgba(200, 186, 240, .6);
-  --acc: #ffc964; --acc-ink: #1a1206; --g1: #ffc964; --g2: #3ee0ff; --g3: #ff7a5c; --head: 440px; --rowh: 54px; --grph: 50px; --rulh: 30px; --glow: none; --rad: 10px;
+  --acc: #ffc964; --acc-ink: #1a1206; --g1: #ffc964; --g2: #3ee0ff; --g3: #ff7a5c; --gv: #b9a8ff; --head: 440px; --rowh: 54px; --grph: 50px; --rulh: 30px; --glow: none; --rad: 10px;
   margin: 14px 0 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; color: var(--ink);
   font: 500 13px/1.2 var(--k-ui); box-shadow: 0 18px 50px rgba(0, 0, 0, .45); overflow: clip; user-select: none; -webkit-user-select: none;
 }
@@ -135,3 +135,50 @@ canvas.mx-ruler { display: block; height: var(--rulh); cursor: col-resize; }
 .mx-band.drag { cursor: grabbing; box-shadow: 0 0 0 2px var(--gc); }
 .mx-band:hover { box-shadow: 0 0 0 1px var(--gc); }
 .mx-flag span { cursor: ew-resize; padding: 1px 7px; }
+
+/* the video preview (mixer(video=...)) and its VIDEO row */
+.mx-view { display: grid; grid-template-columns: minmax(0, 640px) minmax(220px, 1fr); gap: 16px; padding: 14px 16px; border-bottom: 1px solid var(--line);
+  background: radial-gradient(120% 140% at 0% 0%, var(--panel2), var(--bg)); }
+.mx-pvbox { position: relative; }
+video.mx-pv { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; display: block; border-radius: 10px; border: 1px solid var(--line2); background: #05040b;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.mx-vmsg { position: absolute; inset: 0; display: grid; place-items: center; font: 600 14px var(--k-data); letter-spacing: .12em; color: var(--dim);
+  background: #05040b; border-radius: 10px; pointer-events: none; }
+.mx-vmsg[hidden] { display: none; }
+.mx-pvside { display: flex; flex-direction: column; gap: 8px; align-self: start; }
+.mx-pvside > b { font: 700 11px var(--k-data); letter-spacing: .14em; color: var(--dim); }
+.mx-evnow { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line);
+  font: 700 12px var(--k-data); letter-spacing: .1em; color: var(--dim); }
+.mx-evnow em { font-style: normal; font-variant-numeric: tabular-nums; }
+.mx-evnow.on { border-color: var(--gc); color: var(--gc); background: color-mix(in srgb, var(--gc) 10%, transparent); box-shadow: 0 0 14px color-mix(in srgb, var(--gc) 25%, transparent); }
+.mx-pvside small { font: 600 11px var(--k-data); letter-spacing: .1em; color: var(--dim); margin-top: 4px; }
+.mx-vh { height: var(--rowh); display: grid; grid-template-columns: 6px 30px minmax(0, 1fr); gap: 6px; align-items: center; border-bottom: 1px solid var(--line);
+  background: var(--panel2); --gc: var(--gv); }
+.mx-vh::before { content: ""; height: 100%; background: var(--gc); opacity: .5; }
+.mx-vic { font-style: normal; color: var(--gc); text-align: center; }
+.mx-vl { height: var(--rowh); border-bottom: 1px solid var(--line); position: relative; --gc: var(--gv); }
+.mx-vclip { position: absolute; top: 4px; height: 44px; border-radius: 6px; overflow: hidden; cursor: grab; touch-action: none; border: 1px solid var(--gc); background: #05040b; }
+.mx-vclip canvas { display: block; width: 100%; height: 100%; opacity: .85; }
+.mx-vclip.drag { cursor: grabbing; box-shadow: 0 0 0 1px var(--gc), 0 8px 22px rgba(0, 0, 0, .5); }
+.mx-vclip .mx-edge { top: 0; }
+
+/* The video stays on screen while the page scrolls: pinned above the timeline, or left of it at 1,500 px and wider.
+   Sticky needs the mixer's overflow: clip (hidden would make the mixer the scroller). */
+.mx.has-video { display: grid; grid-template-columns: minmax(0, 1fr); }
+.mx-view { position: sticky; top: 0; z-index: 8; }
+@media (max-width: 1499px) {
+  .mx-view { grid-template-columns: minmax(0, 420px) minmax(200px, 1fr); }
+  video.mx-pv { max-height: 32vh; width: auto; max-width: 100%; }
+}
+@media (max-width: 700px) {
+  .mx-view { grid-template-columns: 1fr; gap: 8px; padding: 10px; }
+  video.mx-pv { max-height: 26vh; margin: 0 auto; }
+  .mx-pvside { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+  .mx-pvside > b, .mx-pvside small { flex-basis: 100%; }
+  .mx-evnow { padding: 4px 8px; font-size: 10.5px; flex: 1 1 0; flex-direction: column; gap: 2px; }
+}
+@media (min-width: 1500px) {
+  .mx.has-video { grid-template-columns: clamp(420px, 30vw, 720px) minmax(0, 1fr); grid-template-areas: "top top" "view body" "view foot"; }
+  .mx.has-video .mx-top { grid-area: top; } .mx.has-video .mx-body { grid-area: body; } .mx.has-video .mx-foot { grid-area: foot; }
+  .mx-view { grid-area: view; grid-template-columns: 1fr; align-self: start; border-bottom: 0; border-right: 1px solid var(--line); }
+}
