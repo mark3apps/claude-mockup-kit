@@ -14,6 +14,7 @@ Placeholders in PAGE.html (see README.md):
     @@FILE:path@@                       a text file inlined, its own placeholders filled (CSS, HTML, JSON)
     @@SND:path@@                        a sound clip (.m4a .mp3 .ogg .wav) as a data: URI; hosted, pagekit
                                         uploads it as a file instead (pagekit's sounds(), Mock.sound)
+    @@VID:path@@                        a video (.mp4 .webm) the same way (pagekit's videos(), Mock.video)
 Paths are relative to --assets (default: the page's folder). Any placeholder left over fails.
 A project adds its own placeholders (its app's CSS, icons, fonts) in an add-on: a Python file
 defining PLACEHOLDERS = {NAME: fn(arg, base)} that returns the text (README: Project add-ons).
@@ -71,6 +72,20 @@ def audio_type(path):
 
 def _snd(path, base):
     return f'data:{audio_type(path)};base64,' + base64.b64encode((base / path).read_bytes()).decode()
+
+
+VIDEO = {'mp4': 'video/mp4', 'webm': 'video/webm'}  # report #458: a full-frame-rate preview
+
+
+def video_type(path):
+    t = VIDEO.get(Path(path).suffix.lower().lstrip('.'))
+    if not t:
+        raise SystemExit(f'{path}: a video is ' + ', '.join(f'.{x}' for x in VIDEO))
+    return t
+
+
+def _vid(path, base):
+    return f'data:{video_type(path)};base64,' + base64.b64encode((base / path).read_bytes()).decode()
 
 
 def _img(spec, base):
@@ -136,11 +151,12 @@ def kit_part(name):
     return KIT / f'{stem.lower()}.{ext.lower()}'
 
 
-def expand(t, page, base, addons=(), img=None, keep=(), snd=None):
-    """Fills every placeholder in t. img(spec, base) replaces @@IMG@@ and snd(path, base) @@SND@@ (default: a
-    data: URI); names in keep stay as written (pagekit's hosted content leaves the kit's own for the board)."""
+def expand(t, page, base, addons=(), img=None, keep=(), snd=None, vid=None):
+    """Fills every placeholder in t. img(spec, base) replaces @@IMG@@, snd(path, base) @@SND@@ and vid(path, base)
+    @@VID@@ (default: a data: URI); names in keep stay as written (pagekit's hosted content leaves the kit's own for
+    the board)."""
     table = None
-    img, snd = img or _img, snd or _snd
+    img, snd, vid = img or _img, snd or _snd, vid or _vid
 
     def one(m):
         name, _, arg = m.group(1).partition(':')
@@ -152,6 +168,8 @@ def expand(t, page, base, addons=(), img=None, keep=(), snd=None):
             return img(arg, base)
         if name == 'SND':
             return snd(arg, base)
+        if name == 'VID':
+            return vid(arg, base)
         if name == 'FILE':
             return re.sub(PH, one, (base / arg).read_text())
         nonlocal table

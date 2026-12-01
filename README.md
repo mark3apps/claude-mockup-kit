@@ -110,6 +110,7 @@ Build from these before writing anything new. Markup and script details are unde
 | Live close-up | `inset(at=..., live=True)` | `.inset.live[data-at][data-zoom]` (`data-stage`) | The same close-up of an animated stage, redrawn every frame; move `data-at` to follow something |
 | Player | `player(id, length, speeds, phases, draw)` | `Mock.player(el, { length, speeds, phases, draw })` | Play once to the end, pause, speeds, a scrub bar and a caption per phase for a scripted animation |
 | Sound clips | `sounds({name: path})` (.m4a, .mp3, .ogg, .wav) | `script#mock-sounds`, `Mock.sound.play(name, { vol, rate, at, offset, fade, loop })` → `{ stop(fade) }`, `Mock.sound.stop(fade)`, `.volume(v)` | Real clips for a sound round. Standalone they are inlined; published, each goes up as a file beside the page, so clips never count against the board's 2 MB page cap. Each voice is an `<audio>` through Web Audio (a gain per voice, one compressor); sound starts after the reviewer's first press. Never fetch or `decodeAudioData` a clip yourself: the hosted frame can't read its bytes. `shot.js` checks every clip loads |
+| Videos | `videos({name: path})` (.mp4, .webm; H.264 .mp4 plays everywhere, Safari too) | `script#mock-videos`, `Mock.video(name, { controls, loop, autoplay, muted })` → a `<video>` to place | A preview at full frame rate, never a strip of stills. Standalone inlined; published, each goes up as a file (8 MB at most) that the board serves with byte ranges, so the reviewer can seek. Muted it plays by itself; it is crossorigin, so it can also be drawn onto a canvas. `shot.js` checks every video loads a frame |
 | Flipbook | `flip(strip, frames, fps)` | `.flip[data-src][data-frames][data-fps]` | Real frames of the app (`strip.py`) played once at their own rate, with pause and step; Animate on its item plays it |
 | Stat table | `stats(head, rows, pick_rows)` | `table.stats` (`data-pick-rows`), `tr[data-item]`, `td[data-was]` | Numbers with yours beside the new values, changed cells marked, a label, pick and asks per row |
 | Round banner | `round(changed, new, dropped, words)` | `.round[data-round][data-changed][data-new][data-dropped]` | What changed since the last round by label; each label jumps to its item, which gets a CHANGED / NEW tag |
@@ -504,7 +505,7 @@ same way. `examples/perf/` is filled with made-up logs.
 `@@KIT_CSS@@` `@@KIT_JS@@`, `@@PERF_CSS@@` `@@PERF_JS@@`, `@@SIZES_CSS@@` `@@SIZES_JS@@`,
 `@@COSTS_CSS@@` `@@COSTS_JS@@`, `@@APP_CSS@@` (see Project add-ons), any placeholder an add-on
 defines, `@@IMG:path|w=960|q=84|crop=x,y,w,h|png|webp@@`, `@@SND:path@@` (a sound clip as a data: URI;
-hosted, a file), and `@@FILE:path@@` (a text file inlined, its own placeholders filled). Paths resolve from the page's folder, or from `--assets DIR`. A
+hosted, a file), `@@VID:path@@` (a video, the same way), and `@@FILE:path@@` (a text file inlined, its own placeholders filled). Paths resolve from the page's folder, or from `--assets DIR`. A
 placeholder left unfilled fails the build. For custom picture work, such as a composite, run
 `from build import uri` in your own script.
 

@@ -29,6 +29,7 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
 PAGE_MAX = 2 * 1024 * 1024  # the board's body limit for a page's html (handoff: about 2 MB)
+FILE_MAX = 8 * 1024 * 1024  # the board's limit for one file beside a page (PG_FILE_MAX)
 
 
 class raw(str):
@@ -408,9 +409,18 @@ class Page:
         Standalone they are inlined; hosted, publish() uploads each as a file beside the page, so clips
         no longer count against the board's page cap."""
         for path in clips.values():
-            build_audio_type(path)
+            build_media_type(path)
         body = json.dumps({k: f'@@SND:{v}@@' for k, v in clips.items()}).replace('</', '<\\/')
         return self.add(el('script', raw(body), type='application/json', id='mock-sounds'))
+
+    def videos(self, clips):
+        """Videos for Mock.video(name): clips is {name: path} to .mp4 or .webm files (H.264 .mp4 plays everywhere,
+        Safari too). Standalone they are inlined; hosted, publish() uploads each as a file beside the page (8 MB
+        each at most), served with byte ranges so the reviewer can seek."""
+        for path in clips.values():
+            build_media_type(path, video=True)
+        body = json.dumps({k: f'@@VID:{v}@@' for k, v in clips.items()}).replace('</', '<\\/')
+        return self.add(el('script', raw(body), type='application/json', id='mock-videos'))
 
     def costs(self, data, id='chart', src='costs', item=None, name=None):
         """A cost chart: data is the chart's JSON (a dict, or a path to a .json file); item labels it."""
@@ -602,15 +612,17 @@ class Page:
             files[name] = data
             return f'files/{name}'
 
-        def sound(path, base):
+        def clip(path, base):
             data = (base / path).read_bytes()
             stem = re.sub(r'[^a-z0-9]+', '-', Path(path).stem.lower()).strip('-')[:60] or 'clip'
             name = f'{stem}-{hashlib.sha1(data).hexdigest()[:8]}{Path(path).suffix.lower()}'
+            if len(data) > FILE_MAX:
+                raise SystemExit(f'{path} is {len(data) // 1024} KB, over the board\'s {FILE_MAX // 1024} KB a file')
             files[name] = data
             return f'files/{name}'
 
         text = build.expand(self.render(hosted=True), self.assets / 'page.html', self.assets, addons, img=picture,
-                            keep=build.KIT_PARTS, snd=sound)
+                            keep=build.KIT_PARTS, snd=clip, vid=clip)
         if len(text.encode()) > PAGE_MAX:
             raise SystemExit(f'the hosted page is {len(text.encode()) // 1024} KB, over the board\'s {PAGE_MAX // 1024} KB: '
                              'move big data into pictures or trim it')
@@ -687,13 +699,14 @@ class Page:
 
 
 CTYPE = {'png': 'image/png', 'jpg': 'image/jpeg', 'webp': 'image/webp', 'json': 'application/json', 'txt': 'text/plain',
-         'm4a': 'audio/mp4', 'mp3': 'audio/mpeg', 'ogg': 'audio/ogg', 'wav': 'audio/wav'}
+         'm4a': 'audio/mp4', 'mp3': 'audio/mpeg', 'ogg': 'audio/ogg', 'wav': 'audio/wav',
+         'mp4': 'video/mp4', 'webm': 'video/webm'}
 
 
-def build_audio_type(path):
+def build_media_type(path, video=False):
     sys.path.insert(0, str(KIT))
     import build
-    return build.audio_type(path)
+    return build.video_type(path) if video else build.audio_type(path)
 
 
 def picture_bytes(path, w=None, q=84, crop=None, png=False, webp=False):
