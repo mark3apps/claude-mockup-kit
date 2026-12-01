@@ -102,6 +102,18 @@ class StageCss(unittest.TestCase):
         stage = [r for r in css.splitlines() if r.split('{')[0].split(',')[0] in ('.stage', '.stage.dark')]
         self.assertEqual([r for r in stage if 'height:' in r.replace('line-height', '').replace('--height', '')], [])
 
+    def test_root_width_does_not_size_the_stage(self):
+        # Report #471: the game's `html, body { width: 100% }` came after kit.css's `.stage { width: var(--w) }`,
+        # so a stage narrower than its box laid out squeezed with a black strip on the right.
+        css = stage_css.scoped(
+            'html, body { width: 100%; height: 100%; overflow: hidden; border-width: 2px; --width: 4px; }\n'
+            ':root { max-width: 90vw; min-inline-size: 0; block-size: 100%; color: red; }\n'
+            '.panel { width: 50vw; }\n'
+        )
+        self.assertIn('.stage,.stage{ overflow: hidden; border-width: 2px; --width: 4px; }', css)
+        self.assertIn('.stage{ color: red; }', css)
+        self.assertIn('.stage .panel{ width: 720px; }', css)
+
 
 if __name__ == '__main__':
     unittest.main()

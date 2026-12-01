@@ -4,8 +4,10 @@
 
 `scoped(css)` prefixes every rule with `.stage`, turns `:root` / `html` / `body` into the stage
 itself, keeps `@keyframes` and `@media`, drops `@font-face`, and rewrites vw / vh against the stage
-size (the stage is the app's window, not the browser's). The stage keeps its own height: a page's
-`html, body { height: 100% }` made it the scaled box's height, cropping the capture (report #77).
+size (the stage is the app's window, not the browser's). The stage keeps its own box: a root rule
+loses its width and height (and their min/max and logical forms), since `html, body { height: 100% }`
+made the stage the scaled box's height, cropping the capture (report #77), and `width: 100%` laid it
+out at the box's width before scaling it down, leaving a black strip on the right (report #471).
 A project add-on calls it for its own placeholder (README: Project add-ons).
 """
 import argparse
@@ -39,7 +41,7 @@ def _scope_sel(sel, scope):
     return f'{scope} {sel}'
 
 
-_HEIGHT = re.compile(r'(?:(?<=;)|^)\s*(?:min-)?height\s*:[^;]*(?:;|$)', re.I)
+_SIZE = re.compile(r'(?:(?<=;)|^)\s*(?:(?:min|max)-)?(?:width|height|inline-size|block-size)\s*:[^;]*(?:;|$)', re.I)
 
 
 def _is_stage(sel):
@@ -83,7 +85,7 @@ def scoped(src, scope='.stage', size=(1440, 900), keep=None):
             roots = [p for p in parts if _is_stage(p)]
             rest = [p for p in parts if p not in roots]
             if roots:
-                rb = _HEIGHT.sub('', body)
+                rb = _SIZE.sub('', body)
                 if rb.strip():
                     out.append(','.join(_scope_sel(p, scope) for p in roots) + f'{{{_units(rb, *size)}}}')
             if rest:
