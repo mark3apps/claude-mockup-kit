@@ -63,33 +63,38 @@ for gid, gname, (ev, lead, start, end, after, hold, why), tracks in GROUPS:
                             'len': round(to - at, 3) if to else dur, 'vol': vol, 'lock': lock, 'fi': fi, 'fo': fo})
     data['groups'].append(g)
 data['start'] = json.loads((HERE / 'start-r5.json').read_text())  # round 5 sent no mix changes
-data['video'] = {'frames': 185, 'fps': 5, 'w': 544, 'h': 340, 'name': 'Fast travel today, recorded in the game'}
+pr = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+                                 'stream=width,height,r_frame_rate:format=duration', '-of', 'json',
+                                 str(HERE / 'video/fast-travel.mp4')], capture_output=True, text=True, check=True).stdout)
+vs, num_den = pr['streams'][0], pr['streams'][0]['r_frame_rate'].split('/')
+vlen = round(float(pr['format']['duration']), 2)
+# video/thumbs.jpg: ffmpeg -i video/fast-travel.mp4 -vf "fps=2,scale=128:-1,tile=1x82" -frames:v 1 -q:v 5 video/thumbs.jpg
+data['video'] = {'len': vlen, 'fps': round(int(num_den[0]) / int(num_den[1])), 'w': vs['width'], 'h': vs['height'],
+                 'thumbs': 82, 'tstep': 0.5, 'name': 'Fast travel, recorded from the game at 30 fps'}
 
-p = Page('Sound Mixer', round=6, sub='ROUND 6 · SMOOTHER VIDEO THAT STAYS ON SCREEN', width=2600, app_css=False, assets=HERE)
-p.round(changed='V1', words='Why the video did not look real time: it is in step (measured: after 6 s of play the playhead '
-        'and the video both read 6.0 s), but the recording has only 5 pictures a second, so each one holds for a fifth '
-        'of a second and the ship jumps between them, which reads as slow and jerky. Now it blends each picture into the '
-        'next (SMOOTH 5 FPS, on by default), and each frame is cut out of the recording once instead of drawn from the '
-        'whole 63,000 px strip every time. The video now stays on screen: beside the timeline on a wide screen, pinned '
-        'above it on a narrower one.')
+p = Page('Sound Mixer', round=7, sub='ROUND 7 · A REAL VIDEO AT FULL FRAME RATE', width=2600, app_css=False, assets=HERE)
+p.round(changed='V1', words='The preview is now a real video, recorded from today\'s game at 30 frames a second and '
+        'played by the browser\'s own video player in step with the playhead, instead of 5 still pictures a second. The '
+        'freeze on the first PLAY came from the browser unpacking the old 63,000 px picture strip; that strip is gone, '
+        'so nothing heavy happens when you press play. The VIDEO row\'s little pictures come from a small separate strip.')
 p.lede('Press PLAY MIX and the preview shows the game at the playhead while you hear the mix; drag the ruler to scrub '
        'both. The VIDEO row holds the recording: drag it to line it up (it snaps to every event\'s trigger points), '
        'or drag its left edge to start it later in.')
 p.add(el('div', cls='mx', id='mx', data_look='A'))
-p.add(img('video/fast-travel.jpg', id='mxstrip', alt='', style='display:none'))
-p.hint('The recording is today\'s fast travel, 37 s from open space to the berth, captured at 5 frames a second. A '
-       'recording made for this tool would be a real video at the game\'s frame rate, which the kit would play as a '
-       'video file in step with the playhead; this one is the 5 fps capture an earlier round made.')
+p.add(img('video/thumbs.jpg', id='mxthumbs', alt='', style='display:none'))
+p.hint('The recording is fast travel in today\'s game, 41 s from open space through the arrival to the berth at '
+       'Vesper, 1280×720 at 30 frames a second.')
 
 p.h2('THIS ROUND')
-p.item('V1', 'VIDEO PREVIEW, IN STEP WITH THE SOUND', points=(
-    'The picture at the playhead is drawn every frame; with SMOOTH on, each of the recording\'s 5 pictures a second '
-    'blends into the next, so the ship glides instead of jumping.',
-    'The preview stays on screen while you scroll: on a screen 1,500 px or wider it sits in the empty space to the '
-    'left of the timeline at full height; narrower, it is pinned above the timeline.',
-    'Beside it each game event lights up while it runs, and the VIDEO row lines the recording up with the events.'),
+p.item('V1', 'A REAL VIDEO, IN STEP WITH THE SOUND', points=(
+    'The video plays at its full 30 frames a second while the mix plays; if it drifts from the playhead it is nudged '
+    'back, and dragging the ruler seeks it.',
+    'Nothing heavy loads when you press PLAY: the video streams like any web video, so the first play starts at once.',
+    'The preview still stays on screen while you scroll: left of the timeline on a wide screen, pinned above it on a '
+    'narrower one.'),
     verdict=True)
 p.sounds(clips)
+p.videos({'travel': 'video/fast-travel.mp4'})
 p.picks()
 p.add(el("script", raw(json.dumps(data, separators=(",", ":")).replace("</", "<\\/")), type='application/json', id='mxdata'))
 p.css((HERE / 'mixer.css').read_text())
