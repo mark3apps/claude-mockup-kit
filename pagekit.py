@@ -184,6 +184,7 @@ class Page:
         self.items_ = []
         self.general_ = None
         self.questions_ = []
+        self.sounds_, self.sound_el = {}, None
 
     # ---- where things go
     @property
@@ -410,8 +411,12 @@ class Page:
         no longer count against the board's page cap."""
         for path in clips.values():
             build_media_type(path)
-        body = json.dumps({k: f'@@SND:{v}@@' for k, v in clips.items()}).replace('</', '<\\/')
-        return self.add(el('script', raw(body), type='application/json', id='mock-sounds'))
+        self.sounds_.update(clips)
+        body = raw(json.dumps({k: f'@@SND:{v}@@' for k, v in self.sounds_.items()}).replace('</', '<\\/'))
+        if self.sound_el is None:  # one #mock-sounds for every call, the mixer's clips among them
+            self.sound_el = self.add(el('script', type='application/json', id='mock-sounds'))
+        self.sound_el.kids = [body]
+        return self.sound_el
 
     def videos(self, clips):
         """Videos for Mock.video(name): clips is {name: path} to .mp4 or .webm files (H.264 .mp4 plays everywhere,
@@ -430,6 +435,48 @@ class Page:
         self.add(el('script', body, type='application/json', id=src))
         if item:
             self.items_.append((item, name or (data.get('title', '') if isinstance(data, dict) else '')))
+        return box
+
+    def mixer(self, groups, start=None, xfade=0.27, master=80, id='mix', label='SOUND MIX'):
+        """A sound mixer (README: Sound mixer). groups: [{id, name, event, tracks}], each group tied to a game event
+        {name, lead, start, end, after (s), hold (the game decides its length), why: {lead|start|end|after: what fires
+        it}}; tracks: [{id, clip (a path), name, at (s), len (s; longer than the clip loops it; default the clip),
+        vol (0-100), lock (None or the trigger point it is held until), fi, fo (fade in and out, s)}]. Track ids are
+        unique across the mixer. start: a mix a send carried (a dict, or a path to its .json) to open on; xfade: the
+        loop crossfade (s); master: the master level. Each clip's waveform is baked here with ffmpeg (a hosted page
+        can't read a clip's bytes) and the clips go through sounds(). The mix is the page's hosted part `mix`
+        (`mix:ID` for a second mixer), labelled label."""
+        self.part('MIXER')
+        n = sum(1 for e in self.root.walk() if e.attrs.get('class') == 'mx')
+        gids, tids, clips, data = set(), set(), {}, {'rate': PEAK_RATE, 'xfade': xfade, 'master': master, 'groups': []}
+        for g in groups:
+            ev = dict(g['event'])
+            if g['id'] in gids:
+                raise SystemExit(f'mixer: group {g["id"]} twice')
+            gids.add(g['id'])
+            if not ev['lead'] <= ev['start'] <= ev['end'] <= ev['after']:
+                raise SystemExit(f'mixer: {g["id"]} {ev["name"]} needs lead <= start <= end <= after')
+            out = {'id': g['id'], 'name': g['name'], 'event': {k: ev.get(k) for k in ('name', 'lead', 'start', 'end', 'after')}, 'tracks': []}
+            out['event'].update(hold=bool(ev.get('hold')), why=dict(ev.get('why') or {}))
+            for t in g['tracks']:
+                if t['id'] in tids:
+                    raise SystemExit(f'mixer: track {t["id"]} twice (track ids are unique across the mixer)')
+                tids.add(t['id'])
+                if t.get('lock') not in (None, 'lead', 'start', 'end', 'after'):
+                    raise SystemExit(f'mixer: {t["id"]} lock {t["lock"]!r}: None or lead, start, end, after')
+                build_media_type(t['clip'])
+                d, pk = clip_peaks(self.assets / t['clip'])
+                clips[str(t['clip'])] = t['clip']
+                out['tracks'].append({'id': t['id'], 'clip': str(t['clip']), 'name': t['name'], 'dur': d, 'peaks': pk,
+                                      'at': t.get('at', 0), 'len': t.get('len') or d, 'vol': t.get('vol', 100),
+                                      'lock': t.get('lock'), 'fi': t.get('fi', 0), 'fo': t.get('fo', 0)})
+            data['groups'].append(out)
+        if start is not None:
+            data['start'] = start if isinstance(start, dict) else json.loads((self.assets / start).read_text())
+        self.sounds(clips)
+        src = f'{id}-data'
+        box = self.add(el('div', cls='mx', id=id, data_src=src, data_part='mix' if not n else f'mix:{id}', data_label=label))
+        self.add(el('script', raw(json.dumps(data, separators=(',', ':')).replace('</', '<\\/')), type='application/json', id=src))
         return box
 
     def perf(self, data, logs=None, passes=()):
@@ -574,7 +621,7 @@ class Page:
         self._place_general()
         if twice := self.asks_twice():
             raise SystemExit('; '.join(twice))
-        parts = [p for p in ('PERF', 'SIZES', 'COSTS') if p in self.parts]
+        parts = [p for p in ('PERF', 'SIZES', 'COSTS', 'MIXER') if p in self.parts]
         css = '\n'.join(['@@APP_CSS@@'] * bool(self.app_css) + ['@@KIT_CSS@@'] + [f'@@{p}_CSS@@' for p in parts] + self.css_)
         page_js = ''.join(f'\n<script>\n(() => {{\n{j}\n}})();\n</script>' for j in self.js_ + self.late_)
         body = self._lineup() if self.lineup else self.root.render()
@@ -696,6 +743,29 @@ class Page:
             print(a.hosted)
         else:
             print(self.save(a.out))
+
+
+PEAK_RATE = 50  # waveform columns per second of clip, baked by clip_peaks()
+
+
+def clip_peaks(path):
+    """(seconds, [0-99 per column]): a clip's length and its loudest sample per 1/PEAK_RATE s, scaled to its own
+    loudest, for the mixer's waveforms. Needs ffmpeg."""
+    import array
+    import subprocess
+    try:
+        pcm = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(path), '-ac', '1', '-ar', '8000', '-f', 'f32le', '-'],
+                             capture_output=True, check=True).stdout
+    except FileNotFoundError:
+        raise SystemExit('mixer: ffmpeg is needed to bake each clip\'s waveform')
+    except subprocess.CalledProcessError as e:
+        raise SystemExit(f'mixer: ffmpeg could not read {path}: {e.stderr.decode(errors="replace").strip()}')
+    a = array.array('f')
+    a.frombytes(pcm[:len(pcm) // 4 * 4])
+    step = 8000 // PEAK_RATE
+    cols = [max((abs(x) for x in a[i:i + step]), default=0) for i in range(0, len(a), step)]
+    top = max(cols, default=0) or 1
+    return round(len(a) / 8000, 3), [round(99 * c / top) for c in cols]
 
 
 CTYPE = {'png': 'image/png', 'jpg': 'image/jpeg', 'webp': 'image/webp', 'json': 'application/json', 'txt': 'text/plain',
