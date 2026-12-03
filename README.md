@@ -561,6 +561,7 @@ placeholder left unfilled fails the build. For custom picture work, such as a co
 - Inside the stage, `position: fixed` means fixed to the stage, because the stage always carries a
   transform. An app panel that is fixed and centred needs `top`, `left` and `transform` reset to sit
   somewhere else.
+- On the board a page runs up to 2,400 px wide, so a picture styled `width: 100%` would be as tall as the page is wide. The kit caps every `img` and `video` outside a stage at `--k-maxh` (80vh) with `object-fit: contain`; a page's own `max-height` wins. `shot.js --hosted` fails a picture taller than its 2,560 px wide frame.
 - `vw` and `vh` in an add-on's scoped CSS are rewritten against the stage size, not the browser's.
 - The kit's fonts are a system stack (Avenir Next and SF Mono on a Mac); a cloud container
   substitutes its own, so text widths in a cloud check run slightly off.
