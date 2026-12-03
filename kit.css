@@ -284,7 +284,9 @@ button.rchip { cursor: pointer; }
    the pick row, and every item has a note line with a mic. Sizes from the approved round 2 page. */
 html.khosted .picks:not(.sfloat), html.khosted .picks .row > :not(#sundo) { display: none; }
 html.khosted .picks.sfloat .row #sundo { display: inline-block; }
-html.khosted .page { max-width: 1280px; gap: 16px; padding: 22px 28px 40px; }
+/* 2400 px, over a Page(width=) too: at 1280 a page beside the board on a wide screen sat in a narrow column with
+   dark margins (r246) */
+html.khosted .page { max-width: 2400px !important; gap: 16px; padding: 22px 28px 40px; }
 html.khosted .below { grid-template-columns: 1fr; }
 html.khosted .pitch .pickrow > span:not(.kasks) { display: none; }
 html.khosted .pitch .body { padding: 12px 18px; gap: 8px; }
