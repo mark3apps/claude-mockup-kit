@@ -159,6 +159,14 @@ async function hosted(frameDoc, out, settle) {
       if (miss.length) errs.push(`restore did not put back ${miss.join(', ')}`);
       if (!sent || !sent.picked) errs.push(`a restored change is not counted as picked (${sent && sent.summary})`);
     });
+    // The board frames a page up to 2,400 px wide; a picture sized to the page's width must still fit the frame's
+    // height (r255: a square one was 2,300 px tall).
+    await run(2560, 1200, 'wide', async (p, f) => {
+      const tall = await f.evaluate(() => [...document.querySelectorAll('.page img, .page video, .flipview')]
+        .filter(e => e.getClientRects().length && !e.closest('.stage, .inset') && e.getBoundingClientRect().height > innerHeight)
+        .map(e => `${e.alt || e.className || e.tagName.toLowerCase()} ${Math.round(e.getBoundingClientRect().height)} px tall`));
+      for (const t of tall) errs.push(`wide: a picture is taller than the ${await f.evaluate(() => innerHeight)} px frame: ${t}`);
+    });
     await run(390, 728, 'phone');
   } finally {
     await b.close();

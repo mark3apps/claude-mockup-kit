@@ -8,6 +8,7 @@
   --k-green: #7dffb8; --k-cyan: #3ee0ff; --k-ember: #ff7a5c;
   --k-ui: "Avenir Next", "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
   --k-data: "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --k-maxh: 80vh; /* the tallest a picture, video or flipbook is drawn, so one fits the window with its caption */
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -19,6 +20,9 @@ body { background: var(--k-page); color: var(--k-ink); font: 14px/1.5 var(--k-ui
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
 .page > * { min-width: 0; }
+/* A picture a page sizes width: 100% grew as tall as the page is wide: a square one was 2,300 px tall on a 2,400 px
+   hosted page (r255). Zero specificity, so a page's own max-height wins; the stage and insets draw at their own size. */
+:where(.page img, .page video):where(:not(.stage *, .inset *)) { max-height: var(--k-maxh); object-fit: contain; }
 .page h1 { margin: 0; font: 700 22px/1.2 var(--k-ui); letter-spacing: 4px; color: #fff; text-wrap: balance; }
 .page h1 small { display: block; margin-top: 6px; font: 600 11px var(--k-data); letter-spacing: 2px; color: var(--k-dim); }
 .page h2 { margin: 6px 0 0; font: 600 13px var(--k-data); letter-spacing: 2.5px; color: var(--k-gold); text-wrap: balance; }
@@ -117,9 +121,10 @@ kbd { font: 600 11px var(--k-data); border: 1px solid var(--k-line2); border-rad
 .picks .ok { font: 600 12px var(--k-data); color: var(--k-green); }
 
 /* ---- before / after: drag the line, or click a label */
-.compare { display: grid; gap: 6px; }
+.compare { display: grid; gap: 6px; justify-self: center; max-width: 100%; }
 .compare .cbox { position: relative; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 1px var(--k-line); background: #000; }
-.compare .cbox img { display: block; width: 100%; height: auto; max-width: 100%; }
+/* width: auto, so a capped height narrows the picture and the slider still spans exactly what is drawn */
+.compare .cbox img { display: block; width: auto; height: auto; max-width: 100%; max-height: var(--k-maxh); }
 .compare .cbox img + img { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--at, 50%)); }
 .compare .cline { position: absolute; top: 0; bottom: 0; left: var(--at, 50%); width: 2px; margin-left: -1px; background: var(--k-gold); box-shadow: 0 0 8px var(--k-gold); pointer-events: none; }
 .compare input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
@@ -128,7 +133,9 @@ kbd { font: 600 11px var(--k-data); border: 1px solid var(--k-line2); border-rad
 .compare .clabs button:hover { color: var(--k-gold); }
 
 /* ---- stills: every picture on one page; click one to see it at 1:1 */
-.stills { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 14px; }
+.stills { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 14px; align-items: start; }
+/* On a page 1,800 px and wider, 320 px columns made seven thumbnails a row (r255); the stills are baked 720 px wide. */
+@media (min-width: 1800px) { .stills { grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); } }
 .stills figure { margin: 0; display: grid; gap: 6px; min-width: 0; }
 .stills img { display: block; width: 100%; max-width: 100%; height: auto; border-radius: 5px; box-shadow: 0 0 0 1px var(--k-line); cursor: zoom-in; }
 .stills figcaption { font-size: 13px; color: var(--k-dim); }
@@ -207,7 +214,7 @@ kbd { font: 600 11px var(--k-data); border: 1px solid var(--k-line2); border-rad
 
 /* ---- flipbook: real game frames from strip.py, play once, pause and step */
 .flip { display: grid; gap: 6px; width: 100%; }
-.flipview { width: 100%; aspect-ratio: 16 / 9; background-repeat: no-repeat; background-position: 0 0; border-radius: 5px; box-shadow: 0 0 0 1px var(--k-line); background-color: #000; }
+.flipview { width: 100%; margin-inline: auto; aspect-ratio: 16 / 9; background-repeat: no-repeat; background-position: 0 0; border-radius: 5px; box-shadow: 0 0 0 1px var(--k-line); background-color: #000; }
 .flipbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .flipbar .kbtn { padding: 4px 9px; font-size: 11.5px; }
 .fliptime { font: 600 10px var(--k-data); letter-spacing: 1.5px; color: var(--k-dim); }

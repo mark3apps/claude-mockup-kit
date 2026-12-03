@@ -365,6 +365,8 @@
       const [w, h] = (st.dataset.size || '1440x900').split('x').map(Number);
       st.style.setProperty('--w', w + 'px'); st.style.setProperty('--h', h + 'px');
       $$('canvas.fx, canvas.fxtop', st).forEach(c => { if (!c.hasAttribute('width')) { c.width = w; c.height = h; } });
+      // On a page wider than the stage, the box stopped at the page's edge and drew black past the stage (r255).
+      box.style.maxWidth = w + 'px';
       const room = box.clientWidth;
       const kFit = Math.min(1, room / w);
       const k = fitMode === 'real' ? 1 : fitMode === 'zoom' ? Math.min(1, kFit * PHONE_ZOOM) : kFit;
@@ -985,7 +987,10 @@
       fb.prepend(view, bar);
       fb.kflip = { n, fps: Number(fb.dataset.fps) || 10, i: 0, tok: 0, playing: false, view, play: bar.querySelector('[data-flip="play"]'), time: bar.querySelector('.fliptime') };
       const img = new Image();
-      img.onload = () => { view.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight / n}`; };
+      img.onload = () => {
+        view.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight / n}`;
+        view.style.maxWidth = `calc(var(--k-maxh) * ${img.naturalWidth / (img.naturalHeight / n)})`;
+      };
       img.src = fb.dataset.src;
       flipShow(fb, 0); flipBar(fb);
     });
