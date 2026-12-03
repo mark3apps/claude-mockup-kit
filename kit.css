@@ -285,7 +285,7 @@ button.rchip { cursor: pointer; }
 html.khosted .picks:not(.sfloat), html.khosted .picks .row > :not(#sundo) { display: none; }
 html.khosted .picks.sfloat .row #sundo { display: inline-block; }
 /* 2400 px, over a Page(width=) too: at 1280 a page beside the board on a wide screen sat in a narrow column with
-   dark margins, and Mark could not read one (r246, tier-speed round 3) */
+   dark margins (r246) */
 html.khosted .page { max-width: 2400px !important; gap: 16px; padding: 22px 28px 40px; }
 html.khosted .below { grid-template-columns: 1fr; }
 html.khosted .pitch .pickrow > span:not(.kasks) { display: none; }
