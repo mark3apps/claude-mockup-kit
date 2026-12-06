@@ -608,6 +608,8 @@
     animate: ['Animate', 'Turn this picture into a short animation on the page, from real frames of the app where possible.'],
   };
   const pageName = () => document.title.trim() || 'Mock-up';
+  // A prototype's round says its phase (pagekit Page(phase=), README: Two phases); a page without one has none.
+  const phaseOf = () => document.querySelector('meta[name="mock-phase"]')?.content || null;
   function flash(btn, t) {
     const ok = btn.parentElement.querySelector('.ok');
     if (!ok) return;
@@ -774,7 +776,7 @@
   // Picks and the note survive a republish (a Clarify or Show me in context answer reloads the
   // page): kept per viewer in localStorage, keyed by the title, the h1 and the round banner's round,
   // so a new round starts clean.
-  const saveKey = () => `mock-picks:${pageName()}|${(document.querySelector('h1')?.textContent || '').trim()}|${document.querySelector('.round[data-round]')?.dataset.round || ''}`;
+  const saveKey = () => `mock-picks:${pageName()}|${(document.querySelector('h1')?.textContent || '').trim()}|${document.querySelector('.round[data-round]')?.dataset.round || ''}${phaseOf() ? '|' + phaseOf() : ''}`;
   function save() {
     try {
       const s = {};
@@ -1051,6 +1053,7 @@
       if (t.hasAttribute('data-copy')) copy(t);
       if (t.hasAttribute('data-ask')) ask(t);
       if (t.hasAttribute('data-flip')) flipButton(t);
+      if (t.dataset.back) back(t);
     }, on);
     document.addEventListener('keydown', e => {
       const t = e.target;
@@ -1063,7 +1066,7 @@
       const fn = keymap[e.key] || keymap[e.code];
       if (fn) { e.preventDefault(); fn(e); }
     }, on);
-    wireItems(); wireFlips(); wireGeneral();
+    wireItems(); wireFlips(); wireGeneral(); wireIdeas();
     if (HOSTED) wireHost();
     wireStagebars(); wirePhone(); wireCompare(); wireStills(); wireInsets();
     addEventListener('resize', fit, on); fit();
@@ -1072,7 +1075,42 @@
     render(null);
     started = true;
     readyQ.splice(0).forEach(fn => fn());
-    if (HOSTED) { post('ready', { v: 1, title: pageName(), round: roundOf(), items: hostItems() }); tellShell(); }
+    if (HOSTED) { post('ready', { v: 1, title: pageName(), round: roundOf(), items: hostItems(), ...(phaseOf() ? { phase: phaseOf() } : {}) }); tellShell(); }
+  }
+
+  // ---- the two phases (README: Two phases). An idea card's canvas.kidraw[data-draw=K] is drawn every frame by the
+  // function the page gave Mock.ideas({K: (c, t) => ...}), on a 300 × 150 field scaled to the canvas, sharp at any
+  // width. A card off screen keeps its last frame; one that throws says so once and leaves the others running.
+  const ideaDraws = {};
+  const IW = 300, IH = 150;
+  function wireIdeas() {
+    const cvs = $$('canvas.kidraw');
+    if (!cvs.length) return;
+    const seen = new Set(cvs);
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(es => es.forEach(e => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target))));
+      cvs.forEach(cv => io.observe(cv));
+      run.signal.addEventListener('abort', () => io.disconnect());
+    }
+    const bad = new Set();
+    frame(t => cvs.forEach(cv => {
+      const k = cv.dataset.draw, fn = ideaDraws[k];
+      if (!fn) { if (!bad.has(k)) { bad.add(k); console.error(`idea draw "${k}" is not in Mock.ideas({...})`); } return; }
+      const r = devicePixelRatio || 1, w = Math.max(1, Math.round(cv.clientWidth * r)), h = Math.round(w * IH / IW);
+      if (!seen.has(cv) && cv.width === w) return;
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+      const c = cv.getContext('2d');
+      c.setTransform(w / IW, 0, 0, h / IH, 0, 0);
+      c.save();
+      try { fn(c, t, IW, IH); } catch (e) { if (!bad.has(k)) { bad.add(k); console.error(`idea draw "${k}": ${e.message}`); } }
+      c.restore();
+    }));
+  }
+  // Back to Ideas on a Polish page's kept box: hosted, the board puts the card back in the Ideas half; standalone it
+  // copies the ask.
+  function back(btn) {
+    if (HOSTED) return post('back', { to: btn.dataset.back });
+    fallback(btn, `${pageName()}\nBack to Ideas: put this prototype back in the Ideas phase.`, '');
   }
 
   // fn once the kit has started (the stage's canvases sized, the picks read), or now if it has.
@@ -1241,6 +1279,8 @@
     keep(box, name, stage) { keepsNow.push({ box, name: name || `keep-out ${box.join(',')}`, st: stage }); return this; },
     ship(x, y, len, name) { return this.keep([x - len * .6, y - len * .6, x + len * .6, y + len * .6], name || 'a ship'); },
     on(fn) { listeners.push(fn); return this; },
+    // An Ideas page's draw functions, by the name each idea() card gives: {name: (ctx, t, 300, 150) => ...}.
+    ideas(map) { Object.assign(ideaDraws, map); return this; },
     keys(map) { Object.assign(keymap, map); return this; },
     text: () => picksText(),
     picks: null,

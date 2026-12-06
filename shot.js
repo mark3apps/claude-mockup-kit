@@ -16,6 +16,41 @@ const url = require('url');
 // no same origin). Fails unless the page says ready with its items, every item has a note line, no
 // send box of its own shows, and a pick, a note, an ask, Cmd-D and the shell's restore, note and
 // listen messages all go through. Shoots the frame at the board's panel size and at phone size.
+// A prototype's round (README: Two phases): an Ideas page has at least four idea cards, each with Yes / Maybe / No and a
+// canvas that draws and moves; a Polish page has its KEPT FROM IDEAS box with Back to Ideas. Hosted, ready carries the
+// page's phase and Back to Ideas reaches the shell.
+async function phaseErrors(f) {
+  const phase = await f.evaluate(() => document.querySelector('meta[name="mock-phase"]')?.content || null);
+  const errs = [];
+  if (phase === 'ideas') {
+    const n = await f.evaluate(() => document.querySelectorAll('.kidea').length);
+    if (n < 4) errs.push(`an Ideas page with ${n} ideas: at least 4`);
+    for (let i = 0; i < n; i++) {
+      const got = await f.evaluate(async i => {
+        const card = document.querySelectorAll('.kidea')[i], cv = card.querySelector('canvas.kidraw');
+        const ynm = [...card.querySelectorAll('.seg[data-verdict] button[data-v]')].map(b => b.dataset.v).join(' ');
+        if (!cv) return { label: card.dataset.item, ynm, none: true };
+        cv.scrollIntoView({ block: 'center' });
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        await wait(250);
+        const a = cv.toDataURL();
+        await wait(400);
+        const b = cv.toDataURL();
+        const c = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        let lit = 0;
+        for (let k = 0; k < c.length; k += 4) if (c[k] + c[k + 1] + c[k + 2] > 120) lit++;
+        return { label: card.dataset.item, ynm, moves: a !== b, lit };
+      }, i);
+      if (got.none) errs.push(`idea ${got.label} has no canvas`);
+      else if (!got.lit) errs.push(`idea ${got.label} draws nothing`);
+      else if (!got.moves) errs.push(`idea ${got.label} does not move: an idea is a quick animation`);
+      if (got.ynm !== 'yes maybe no') errs.push(`idea ${got.label} asks ${got.ynm || 'nothing'}, not Yes / Maybe / No`);
+    }
+  }
+  if (phase === 'polish' && !(await f.$('.kkept [data-back="ideas"]'))) errs.push('a Polish page without its KEPT FROM IDEAS box and Back to Ideas');
+  return { phase, errs };
+}
+
 // Every clip pagekit's sounds() and videos() named loads (Mock.sound.check, Mock.video.check): a clip the frame's CSP
 // or the server refuses is silent or blank.
 async function clipErrors(f) {
@@ -63,6 +98,16 @@ async function hosted(frameDoc, out, settle) {
       for (const e of await clipErrors(f)) errs.push(`panel: ${e}`);
       const got = () => p.evaluate(() => window.got);
       const ready = (await got()).find(m => m.type === 'ready');
+      const ph = await phaseErrors(f);
+      errs.push(...ph.errs.map(e => `panel: ${e}`));
+      if (ready && (ready.phase || null) !== ph.phase) errs.push(`ready says phase ${ready.phase}, the page is ${ph.phase}`);
+      const backBtn = await f.$('[data-back]');
+      if (backBtn) {
+        await backBtn.click(); await p.waitForTimeout(150);
+        const m = (await got()).filter(x => x.type === 'back').pop();
+        if (!m || m.to !== 'ideas') errs.push('Back to Ideas did not reach the shell');
+      }
+      await f.evaluate(() => scrollTo(0, 0));
       const dom = await f.evaluate(() => ({
         labels: [...document.querySelectorAll('[data-item]')].map(i => i.dataset.item).filter(Boolean),
         own: [...document.querySelectorAll('[data-item]:not([data-general])')].map(i => i.dataset.item).filter(Boolean),
@@ -195,6 +240,8 @@ async function hosted(frameDoc, out, settle) {
   await p.waitForFunction(() => window.Mock && document.querySelector('[aria-pressed], .picks [data-copy]'));
   await p.waitForTimeout(settle);
   errs.push(...await clipErrors(p.mainFrame()));
+  errs.push(...(await phaseErrors(p.mainFrame())).errs);
+  await p.evaluate(() => scrollTo(0, 0));
 
   const stage = async name => {
     const st = await p.$$('.stage');

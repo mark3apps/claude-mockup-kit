@@ -310,6 +310,71 @@ class Builder(unittest.TestCase):
         self.assertIn('window.Mock', doc)
         self.assertLess(doc.index('--k-page'), doc.index('max-width'))  # the kit's CSS before the page's
 
+    def ideas(self, n=4):
+        p = Page('Thrusters', round=1, assets=self.dir, phase='ideas')
+        for i in range(n):
+            p.idea(f'I{i + 1}', f'Idea {i + 1}', 'One line.', draw=f'd{i}')
+        return p
+
+    def test_ideas_page_draws_its_cards_and_says_its_phase(self):
+        h = self.ideas().render()
+        self.assertIn('<meta name="mock-phase" content="ideas">', h)
+        self.assertEqual(h.count('class="kidea"'), 4)
+        self.assertIn('data-draw="d3"', h)
+        self.assertIn('IDEAS', h)
+        for v in ('yes', 'maybe', 'no'):
+            self.assertIn(f'data-v="{v}"', h)
+        self.assertIn('data-asks="clarify"', h)
+        self.assertNotIn('mock-phase', self.page().render())  # a page with no phase is as it was
+
+    def test_ideas_page_refuses_captures_films_renders_and_too_few_ideas(self):
+        (self.dir / 'clip.mp4').write_bytes(b'not a real video')
+        refused = [lambda p: p.stage('500x280').bg('shot.png'), lambda p: p.stage('500x280').hud('shot.png'),
+                   lambda p: p.compare('shot.png', 'shot.png'), lambda p: p.stills([('shot.png', 'A', 'a')]),
+                   lambda p: p.flip('shot.png', 4, 10), lambda p: p.videos({'v': 'clip.mp4'}),
+                   lambda p: p.inset('shot.png'), lambda p: p.mixer([], video='clip.mp4')]
+        for i, call in enumerate(refused):
+            with self.assertRaises(SystemExit, msg=i) as e:
+                call(self.ideas())
+            self.assertIn('an Ideas page shows quick animations drawn in code', str(e.exception))
+        p = self.ideas()
+        p.inset(at=(10, 10), live=True)  # a close-up of its own drawing is no capture
+        p.render()
+        with self.assertRaises(SystemExit) as e:
+            self.ideas(3).render()
+        self.assertIn('at least 4 ideas', str(e.exception))
+        with self.assertRaises(SystemExit):
+            Page('X', phase='sketch')
+        with self.assertRaises(SystemExit):
+            Page('X').idea('I1', 'A', 'b', draw='d')
+
+    def test_polish_page_keeps_what_ideas_kept(self):
+        p = Page('Thrusters', round=1, assets=self.dir, phase='polish')
+        p.stage('500x280').bg('shot.png')  # the real game's renders are what a Polish page is for
+        with self.assertRaises(SystemExit) as e:
+            p.render()
+        self.assertIn('kept(', str(e.exception))
+        p.item('I1', 'FLAME', ['Long.'], verdict=True)
+        p.kept([('I1', 'Flame'), ('I2', 'Stream')], dropped=[('I5', 'Ring')], notes='never past two lengths', rounds=2)
+        h = p.render()
+        self.assertIn('<meta name="mock-phase" content="polish">', h)
+        self.assertIn('KEPT FROM IDEAS · 2 ROUNDS', h)
+        self.assertIn('<s>I5 Ring</s> dropped', h)
+        self.assertIn('Your notes: never past two lengths', h)
+        self.assertIn('data-back="ideas"', h)
+        self.assertLess(h.index('POLISH'), h.index('KEPT FROM IDEAS'))
+        self.assertLess(h.index('KEPT FROM IDEAS'), h.index('class="stagebox"'))  # pinned under the bar, wherever called
+        self.assertEqual(sorted(lab for lab, _ in p.items()), ['ALL', 'I1'])  # the kept list is no item to pick on again
+
+    def test_phase_in_meta_and_page_json(self):
+        out = self.dir / 'hosted'
+        p = self.ideas()
+        text, _ = p.bundle(out)
+        self.assertIn('<meta name="mock-phase" content="ideas">', text)
+        self.assertEqual(json.loads((out / 'page.json').read_text())['phase'], 'ideas')
+        self.assertEqual(p.meta()['phase'], 'ideas')
+        self.assertNotIn('phase', self.page().meta())  # absent means today's behaviour
+
     def test_lineup_page_parts(self):
         (self.dir / 'sprites.json').write_text(json.dumps({'items': [{'id': 'D1', 'name': 'Dart', 'use': 'scout'}]}))
         p = Page('Sizes', round=1, assets=self.dir, app_css=False)

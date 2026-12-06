@@ -66,7 +66,9 @@ and logical forms included, so the stage keeps its own size), keeps `@keyframes`
 | `sizes.py` + `sizes.css` + `sizes.js` | The starter page for a size lineup: every item at true world scale, resizable, the changes sent as picks (see Size lineups) |
 | `mixer.css` + `mixer.js` | The sound mixer component, loaded by `mixer()` (see Sound mixer) |
 | `costs.py` + `costs.css` + `costs.js` | The starter page for a cost chart: prices as bars split by resource and part, every number editable on the chart (see Cost charts) |
-| `template.html`, `perf.html`, `sizes.html`, `costs.html` | What each starter writes (`python3 template.py --out template.html`); `check.sh` fails when one is stale |
+| `ideas.py` | The starter page for a prototype's Ideas round: six idea cards, each a quick animation drawn in code (see Two phases) |
+| `polish.py` | The starter page for a prototype's Polish round: the POLISH bar and the KEPT FROM IDEAS box over a stage of the game's renders (see Two phases) |
+| `template.html`, `perf.html`, `sizes.html`, `costs.html`, `ideas.html`, `polish.html` | What each starter writes (`python3 template.py --out template.html`); `check.sh` fails when one is stale |
 | `hosted.py` | Stdlib only: `frame(content, base)` turns hosted content into the document a board frames |
 | `kit.css` | The page around the stage (pickers, notes, copy box, compare slider, stills, pitch cards) |
 | `kit.js` | Reads the markup and runs the pickers, `data-when`, the copy box and the stage fit. Exposes `window.Mock` |
@@ -127,6 +129,9 @@ Build from these before writing anything new. Markup and script details are unde
 | General notes | `general(words, name)` (automatic) | `section.kgeneral[data-item="ALL"][data-general]` | One note on the whole page, for an overall thought or "none of these". Every page gets it: `render()` puts it after the notes beside the picks (else just before the picks, else last; a size lineup's in its SIZE CHANGES panel) unless the page places it. Standalone its words close the copy text; hosted it is item `ALL` with the board's note line and mic, so the words go back as `notes.ALL` with the picks. No page may label its own item `ALL`, and it counts as one of the board's 40 items |
 | Hosted note line | (automatic on the board) | `.knline > .ninp > textarea[data-note] + button.mic` | A note line under every item, with a mic and ⌘D; see Hosted pages |
 | Columns | `columns(template)`, `into(box)` | `.kcols` (`--cols`) | Side-by-side boxes, one under another on a narrow page |
+| Phase | `Page(phase='ideas' \| 'polish')` | `meta[name="mock-phase"]`, `.kphase.ideas` / `.kphase.polish` | A prototype's round says its phase: in `meta()`, `page.json`, the upload and the `ready` message. A Polish page opens with the filled POLISH bar; see Two phases |
+| Idea card | `ideas(words)`, `idea(label, name, one, draw, asks)` | `.kideas > .kphase.ideas + .kigrid > article.kidea[data-item]` (`canvas.kidraw[data-draw]`, `.body`), `Mock.ideas({name: (c, t) => ...})` | The IDEAS bar over idea cards three across (one column under 760 px): a live canvas at 2:1 drawn every frame on a 300 × 150 field, a gold label and name, one line, Yes / Maybe / No and Clarify |
+| Kept box | `kept(kept, dropped, notes, rounds)` | `.kkept` (`h4`, `ul > li`, `li.gone > s`, `button.kback[data-back="ideas"]`) | Under the POLISH bar on every Polish round: the ideas kept with their labels, the dropped ones struck through, the reviewer's notes and Back to Ideas |
 
 ### Picks above are the answer
 
@@ -148,7 +153,7 @@ this table and to a starter or an example, and run `./check.sh`.
    project's own capture tool; its repo says how. Capture the scene without the element being
    replaced where the tool can hide it, and a HUD-on and HUD-off pair for a world effect (World
    effects).
-2. **Write the page.** Copy `$KIT/template.py` (or `perf.py`, `sizes.py`, `costs.py`) next to the
+2. **Write the page.** Copy `$KIT/template.py` (or `perf.py`, `sizes.py`, `costs.py`, `ideas.py`, `polish.py` for a prototype's round) next to the
    captures as `make.py` and build the page from its calls; `python3 make.py` writes `page.html`.
    Draw the mock-ups in `stage.mock()` from the app's own classes (from the project's add-on), so
    they look like the app without extra CSS, and add only the rules that are new with `p.css()`.
@@ -224,11 +229,12 @@ it beside its own send bar, and the board sends the picks and notes back to the 
 
 | Way | Message | When |
 |---|---|---|
-| page → board | `{mockkit: 1, type: 'ready', v: 1, title, round, items: [{label, name}]}` | once the kit has started |
+| page → board | `{mockkit: 1, type: 'ready', v: 1, title, round, items: [{label, name}], phase}` | once the kit has started; `phase` (`ideas` or `polish`) only on a page that declares one (Two phases) |
 | page → board | `{type: 'state', picks, state, notes: {label: words}, parts, summary, picked, total, focus}` | after every pick, note and component change; the GENERAL NOTES box is item `ALL`, so its words are `notes.ALL` and `ALL note` in `summary`; `summary` reads `E1 Keep · E2 Change · E3 not picked yet · layout B`, each choice outside the items adding its `data-say` words at the end, so the board's send text carries every pick; `parts` is each component's own state (a size lineup's sizes, a cost chart's edits), which the board keeps with the draft and the sent round; `picked`/`total` count items with pickers plus one per such component; `focus` is the item dictation would write into |
 | page → board | `{type: 'ask', item, name, ask, words, text}` | an ask pressed (Animate on an item with a flipbook plays it instead) |
 | page → board | `{type: 'mic', item, key}` | the mic pressed, or ⌘D anywhere in the page (`key: true`) |
 | page → board | `{type: 'key', key: 'Escape'}` | Esc the page itself does not use |
+| page → board | `{type: 'back', to: 'ideas'}` | Back to Ideas pressed in a Polish page's kept box: the board puts the card back in the Ideas half |
 | board → page | `{mockshell: 1, type: 'restore', state, notes, parts}` | a draft or a sent round's picks, notes and component state |
 | board → page | `{type: 'note', item, text}` | dictated words: the note's whole text so far |
 | board → page | `{type: 'listen', item}` | that note box shows listening (red); `item: null` stops |
@@ -237,6 +243,26 @@ it beside its own send bar, and the board sends the picks and notes back to the 
 
 `node $KIT/shot.js --hosted FRAME.html OUT/` frames a page this way over a local server that closes
 when it ends, sends each of these, and fails when one does not go through.
+
+## Two phases
+
+A prototype goes through two phases, **Ideas** then **Polish**, and each round's page says which with
+`Page(..., phase='ideas')` or `phase='polish'`. The phase travels in `meta()`, `page.json`, the upload and the
+`ready` message; a page with no phase is any other page and works as before.
+
+- **Ideas** (`ideas.py`). At least four ideas a round, each an `idea()` card whose canvas a draw function in
+  `Mock.ideas({...})` animates. Draw them quickly and plainly: flat shapes, a gradient jet, fading particles, a
+  readout bar, a label, with real motion and the numbers that decide the idea, and today beside the idea where that
+  helps. No art pass and no hand-drawn styling: the reviewer judges how the idea works, so a drawing too bare to
+  decide on is as wrong as a finished one. The answers are Yes, Maybe or No and a note on what is missing or wrong.
+  pagekit refuses on an Ideas page anything that shows a capture, film or render (`stage.bg`, `stage.hud`,
+  `compare`, `stills`, `flip`, `videos`, a mixer's video, `inset(shot=...)`) and fewer than four ideas.
+- **Polish** (`polish.py`). Only the ideas kept, in the real game's look: renders, captures and films. The POLISH
+  bar comes with the phase; `kept()` is required and sits under it on every round, with Back to Ideas. The rest of
+  the page is any round's page, its items on Keep / Change / Drop.
+
+The board draws the two buttons that end a round (Revise and Move forward) in its send bar; the page has none.
+`shot.js` checks an Ideas page's cards draw, move and ask Yes / Maybe / No, and a Polish page's kept box.
 
 ## Markup
 

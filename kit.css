@@ -329,3 +329,37 @@ html.khosted .kask.sent { color: var(--k-green); border-color: var(--k-green); }
   .ninp { padding: 11px 12px; } .ninp textarea { font-size: 16px; } /* 16 px: iOS zooms the page into a smaller field */
   .mic kbd { display: none; } .mic svg { width: 20px; height: 20px; }
 }
+
+/* ---- the two phases (pagekit Page(phase=), README: Two phases). Sizes and colours from the approved r380 round 3 page.
+   The phase bar: IDEAS outlined, POLISH filled. */
+.kphase { display: flex; gap: 12px; align-items: baseline; padding: 10px 14px; border-radius: 8px; border: 1px solid #f472b6; font: 400 14px/20px system-ui, var(--k-ui); color: #c9c3dd; }
+.kphase b { flex: none; font: 700 11px/18px system-ui, var(--k-ui); letter-spacing: .12em; padding: 0 8px; border-radius: 4px; border: 1px solid #f472b6; color: #f472b6; }
+.kphase.polish { margin-bottom: 12px; border-width: 1.5px; }
+.kphase.polish b { background: #f472b6; color: #14101f; }
+/* an Ideas page's box: the bar, then idea cards three across, one column on a phone */
+.kideas { padding: 14px; border-radius: 12px; border: 1px solid #2c2547; background: #0c0a18; display: grid; gap: 14px; }
+.kigrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .kigrid { grid-template-columns: minmax(0, 1fr); } }
+.kidea { margin: 0; border: 1px solid #2c2547; border-radius: 10px; overflow: hidden; background: #14101f; min-width: 0; }
+.kidea canvas { display: block; width: 100%; aspect-ratio: 2; background: #0f0c1c; }
+.kidea .body { display: grid; gap: 0; padding: 10px 12px 12px; }
+.kidea h3 { margin: 0 0 2px; font: 700 14.5px/20px system-ui, var(--k-ui); color: #fff; }
+.kidea h3 .ilabel { margin-right: 4px; padding: 1px 6px; border-radius: 4px; font: 700 12px ui-monospace, Menlo, monospace; letter-spacing: 0; color: #1a1206; vertical-align: 1px; }
+.kidea .one { margin: 0 0 8px; font: 400 13.5px/19px system-ui, var(--k-ui); color: #c9c3dd; }
+.kidea .pickrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kidea .seg button { padding: 4px 12px; border-radius: 7px; border-color: #3a3160; background: transparent; font: 600 12.5px system-ui, var(--k-ui); letter-spacing: 0; color: #c9c3dd; }
+.kidea .kasks { margin-top: 8px; }
+.kidea .knline { margin-top: 10px; }
+.seg[data-verdict] button[data-v="yes"][aria-pressed="true"] { color: #e2ffee; border-color: var(--k-green); background: rgba(125, 255, 184, .12); box-shadow: inset 0 -2px 0 var(--k-green); }
+.seg[data-verdict] button[data-v="maybe"][aria-pressed="true"] { color: #dff8ff; border-color: var(--k-cyan); background: rgba(62, 224, 255, .1); box-shadow: inset 0 -2px 0 var(--k-cyan); }
+.seg[data-verdict] button[data-v="no"][aria-pressed="true"] { color: #ffd2c4; border-color: var(--k-ember); background: rgba(255, 122, 92, .12); box-shadow: inset 0 -2px 0 var(--k-ember); }
+/* a Polish page's KEPT FROM IDEAS box, under its bar on every round */
+.kkept { margin-bottom: 18px; padding: 10px 14px; border-radius: 8px; background: #1a1530; font: 400 13.5px/20px system-ui, var(--k-ui); color: #c9c3dd; }
+.kkept h4 { margin: 0 0 6px; font: 700 11px/16px system-ui, var(--k-ui); letter-spacing: .12em; color: #f472b6; }
+.kkept ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.kkept li b { color: var(--k-gold); }
+.kkept li.gone, .kkept s { color: #6c648a; }
+.kkept p { margin: 8px 0 0; color: #a59dc2; }
+.kkept .kback { all: unset; margin-left: 8px; color: #8ab4ff; text-decoration: underline; cursor: pointer; }
+.kkept .kback:focus-visible { outline: 2px solid var(--k-gold); outline-offset: 2px; }
+.kkept .ok { margin-left: 10px; font: 600 11px var(--k-data); color: var(--k-green); }

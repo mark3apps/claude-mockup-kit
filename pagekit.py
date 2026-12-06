@@ -140,8 +140,15 @@ class Controls(El):
 
 
 class Stage(El):
+    page = None
+
+    def _shows(self, what):
+        if self.page is not None:
+            self.page._no_capture(what)
+
     def bg(self, path, when=None, alt='', **kw):
         """The capture under everything (a world effect's bare frame)."""
+        self._shows('stage.bg (a capture)')
         return self.add(img(path, alt=alt, cls='bg', data_when=when, **kw))
 
     def layer(self, kind='fx', id=None):
@@ -150,6 +157,7 @@ class Stage(El):
 
     def hud(self, path):
         """The HUD alone over transparency (hudsplit.py), over the fx layer; words keep off it."""
+        self._shows('stage.hud (a capture)')
         return self.add(img(path, png=True, cls='hudl', alt=''))
 
     def word(self, text, at, sub=None, color=None, leader=True, prefer=None, gap=None, when=None):
@@ -169,17 +177,31 @@ class Stage(El):
         return el('button', words, cls=cls, data_set=set, data_toast=toast, data_replay=replay, data_when=when)
 
 
+PHASES = ('ideas', 'polish')
+IDEAS_MIN = 4  # an Ideas round has at least this many ideas (r380)
+IDEAS_WORDS = ('Quick animations, not the final look. Say yes, maybe or no to each, and note what is missing or wrong '
+               'in how it works.')
+POLISH_WORDS = 'Rendered by the real game. Moving this round forward hands it off to build.'
+
+
 class Page:
-    def __init__(self, title, round=None, sub=None, heading=None, width=None, app_css=True, assets='.'):
+    def __init__(self, title, round=None, sub=None, heading=None, width=None, app_css=True, assets='.', phase=None):
         """title: the browser title and the page's name in every send; round: the review round (a new
         one starts the saved picks afresh); sub: the line under the heading; app_css: the project's
         @@APP_CSS@@ (its add-on) for mocks drawn from the app's own classes; assets: the folder
-        pictures and files are read from."""
+        pictures and files are read from; phase: 'ideas' or 'polish' for a prototype's round (README:
+        Two phases), None for any other page."""
+        if phase not in (None, *PHASES):
+            raise SystemExit(f'phase {phase!r}: ideas, polish or None')
+        self.phase = phase
+        self.ideas_, self.kept_ = None, None
         self.title, self.round_n, self.assets = title, round, Path(assets)
         self.css_, self.js_, self.late_, self.head_, self.parts, self.app_css = [], [], [], [], [], app_css
         self.lineup = None
         self.root = el('div', cls='page', style=f'max-width:{width}px' if width else None)
         self.root.add(el('h1', heading or title.upper(), *([el('small', sub)] if sub else [])))
+        if phase == 'polish':
+            self.root.add(el('div', el('b', 'POLISH'), el('span', POLISH_WORDS), cls='kphase polish'))
         self.at = [self.root]
         self.items_ = []
         self.general_ = None
@@ -243,6 +265,7 @@ class Page:
         """The app's window at 1:1 (size "WxH"), fit to narrow pages. Draw into it with .bg, .layer,
         .hud, .word and .mock. keepout: "x0,y0,x1,y1;..." boxes no word may cover."""
         st = Stage('div', cls='stage' + (f' {cls}' if cls else ''), data_size=size, data_keepout=keepout, **attrs)
+        st.page = self
         self.add(el('div', st, cls='stagebox', data_nobar=not bar))
         return st
 
@@ -378,21 +401,26 @@ class Page:
     # ---- pictures and motion
     def compare(self, before, after, labels=('TODAY', 'MOCK-UP'), w=1440):
         """A drag slider between two captures."""
+        self._no_capture('compare (captures)')
         return self.add(el('div', img(before, alt=labels[0], w=w), img(after, alt=labels[1], w=w), cls='compare',
                            data_before=labels[0], data_after=labels[1]))
 
     def stills(self, shots):
         """A gallery that opens each still at 1:1. shots: (path, NAME, caption)."""
+        self._no_capture('stills')
         return self.add(el('div', *[el('figure', el('img', alt=n, src=raw(f'@@IMG:{p}|w=720@@'), data_full=raw(f'@@IMG:{p}@@')),
                                        el('figcaption', el('b', n), c)) for p, n, c in shots], cls='stills'))
 
     def flip(self, strip, frames, fps, alt=''):
         """Real frames of the app (strip.py) played once at their own rate; Animate on its item plays it."""
+        self._no_capture('flip (recorded frames)')
         return self.add(el('div', cls='flip', data_src=raw(f'@@IMG:{strip}|q=82@@'), data_frames=frames, data_fps=fps, data_alt=alt))
 
     def inset(self, shot=None, at=(0, 0), zoom=4, size='720x360', cap=None, live=False, stage=None, id=None):
         """A close-up of a capture round one stage spot; live=True follows the first stage (or stage="#id")
         every frame instead. A canvas.fx inside takes drawing over it."""
+        if shot is not None:
+            self._no_capture('inset(shot=...) (a capture)')
         box = el('div', cls='inset live' if live else 'inset', data_at=f'{at[0]},{at[1]}', data_zoom=zoom,
                  data_size=size, data_stage=stage, id=id)
         if not live:
@@ -400,6 +428,59 @@ class Page:
         if cap:
             box.add(el('span', cap, cls='cap'))
         return self.add(box)
+
+    # ---- the two phases (README: Two phases)
+    def _no_capture(self, what):
+        if self.phase == 'ideas':
+            raise SystemExit(f'an Ideas page shows quick animations drawn in code, never {what}: captures, films and game '
+                             'renders wait for the Polish phase')
+
+    def ideas(self, words=IDEAS_WORDS):
+        """The Ideas box: the IDEAS bar, then a grid of idea() cards three across (one column on a phone).
+        idea() makes it when the page has not; returns the grid."""
+        if self.phase != 'ideas':
+            raise SystemExit('ideas() is for an Ideas page: Page(..., phase="ideas")')
+        if self.ideas_ is not None:
+            raise SystemExit('an Ideas page has one ideas box')
+        box = self.add(el('div', el('div', el('b', 'IDEAS'), el('span', words), cls='kphase ideas'), cls='kideas'))
+        self.ideas_ = box.add(el('div', cls='kigrid'))
+        return self.ideas_
+
+    def idea(self, label, name, one, draw, asks='clarify'):
+        """One idea: a live canvas at 2:1 that the page's Mock.ideas({draw: (c, t) => ...}) function draws every
+        frame on a 300 × 150 field, a gold label and name, one line, Yes / Maybe / No and the note line."""
+        grid = self.ideas_ if self.ideas_ is not None else self.ideas()
+        body = el('div', el('h3', name), el('p', one, cls='one'),
+                  el('div', _verdict_seg(label.lower(), ('Yes', 'Maybe', 'No')), cls='pickrow'), cls='body')
+        self.items_.append((label, name))
+        return grid.add(el('article', el('canvas', cls='kidraw', data_draw=draw, aria_label=f'{label} {name}'), body,
+                           cls='kidea', data_item=label, data_asks=asks))
+
+    def kept(self, kept, dropped=(), notes='', rounds=None):
+        """The KEPT FROM IDEAS box under the POLISH bar, on every Polish round: kept and dropped are
+        (label, name) from the Ideas phase, notes the reviewer's words on them, rounds how many Ideas
+        rounds it took. Back to Ideas in it asks the board to put the card back in the Ideas half."""
+        if self.phase != 'polish':
+            raise SystemExit('kept() is for a Polish page: Page(..., phase="polish")')
+        if self.kept_ is not None:
+            raise SystemExit('a Polish page has one kept box')
+        head = 'KEPT FROM IDEAS' + (f' · {rounds} ROUND{"S" if rounds != 1 else ""}' if rounds else '')
+        ul = el('ul', *[el('li', el('b', lab), ' ', n) for lab, n in kept],
+                *[el('li', el('s', f'{lab} {n}'), ' dropped', cls='gone') for lab, n in dropped])
+        p = el('p', *([f'Your notes: {notes}'] if notes else []),
+               el('button', 'Back to Ideas', cls='kback', type='button', data_back='ideas'), el('span', cls='ok'))
+        self.kept_ = el('div', el('h4', head), ul, p, cls='kkept')
+        bar = next(i for i, k in enumerate(self.root.kids) if isinstance(k, El) and 'kphase' in k.attrs.get('class', ''))
+        self.root.kids.insert(bar + 1, self.kept_)
+        return self.kept_
+
+    def _phase_check(self):
+        if self.phase == 'ideas':
+            n = sum(1 for e in self.root.walk() if e.attrs.get('class') == 'kidea')
+            if n < IDEAS_MIN:
+                raise SystemExit(f'an Ideas page has at least {IDEAS_MIN} ideas a round: this one has {n}')
+        if self.phase == 'polish' and self.kept_ is None:
+            raise SystemExit('a Polish page shows what was kept from Ideas: call kept(kept, dropped, notes, rounds)')
 
     # ---- the starters' components
     def sprites(self, path='sprites.json', id='sprites'):
@@ -423,6 +504,7 @@ class Page:
         """Videos for Mock.video(name): clips is {name: path} to .mp4 or .webm files (H.264 .mp4 plays everywhere,
         Safari too). Standalone they are inlined; hosted, publish() uploads each as a file beside the page (8 MB
         each at most), served with byte ranges so the reviewer can seek."""
+        self._no_capture('videos (a film)')
         for path in clips.values():
             build_media_type(path, video=True)
         self.videos_.update(clips)
@@ -454,6 +536,8 @@ class Page:
         playhead, a path to an H.264 .mp4 (or {'clip': path, 'name': words}); it goes through videos(), and its
         VIDEO row's thumbnails are baked here with ffmpeg (README: Sound mixer)."""
         self.part('MIXER')
+        if video is not None:
+            self._no_capture('a mixer video (a film)')
         n = sum(1 for e in self.root.walk() if e.attrs.get('class') == 'mx')
         gids, tids, clips, data = set(), set(), {}, {'rate': PEAK_RATE, 'xfade': xfade, 'master': master, 'groups': []}
         for g in groups:
@@ -635,6 +719,7 @@ class Page:
     def render(self, hosted=False):
         """The page source with placeholders. hosted=True leaves out the head a framing board writes."""
         self._place_general()
+        self._phase_check()
         if twice := self.asks_twice():
             raise SystemExit('; '.join(twice))
         parts = [p for p in ('PERF', 'SIZES', 'COSTS', 'MIXER') if p in self.parts]
@@ -645,6 +730,7 @@ class Page:
         return (f'{top}<title>{esc(self.title)}</title>\n'
                 + ('' if hosted else '<meta name="claude:viewport-fit-sides" content="cover">\n')
                 + (f'<meta name="mock-round" content="{esc(self.round_n)}">\n' if self.round_n is not None else '')
+                + (f'<meta name="mock-phase" content="{self.phase}">\n' if self.phase else '')
                 + ''.join(self.head_) + f'<style>\n{css}\n</style>\n\n' + body + '\n\n<script>\n@@KIT_JS@@\n</script>'
                 + ''.join(f'\n<script>\n@@{p}_JS@@\n</script>' for p in parts) + page_js + '\n')
 
@@ -700,8 +786,11 @@ class Page:
 
     def meta(self, ask='', by=''):
         self._place_general()
-        return {'title': self.title, 'round': self.round_n,
-                'items': [{'label': lab, 'name': n} for lab, n in self.items_], 'ask': ask, 'by': by}
+        m = {'title': self.title, 'round': self.round_n,
+             'items': [{'label': lab, 'name': n} for lab, n in self.items_], 'ask': ask, 'by': by}
+        if self.phase:
+            m['phase'] = self.phase
+        return m
 
     def publish(self, slug, ask, card=None, by=None, board=None, token=None, addons=()):
         """Uploads the page to the board for review: its pictures, then the page. The board is

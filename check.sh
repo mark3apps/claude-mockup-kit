@@ -15,10 +15,15 @@ python3 -m unittest -q test_build test_pagekit
 # The template needs a capture: a plain stand-in picture.
 mkdir -p "$OUT/template-assets/shots"
 python3 -c "from PIL import Image; Image.new('RGB', (1440, 900), (10, 12, 30)).save('$OUT/template-assets/shots/01-today.png')"
+# The Polish starter needs a render per view: plain stand-ins.
+mkdir -p "$OUT/polish-assets/shots"
+python3 -c "from PIL import Image; [Image.new('RGB', (500, 280), (10, 12, 30)).save(f'$OUT/polish-assets/shots/{k}.png') for k in ('cruise', 'burn', 'turn', 'weave')]"
 
 # name, make script, the folder its pictures and files are read from
 pages=(
   "template template.py $OUT/template-assets"
+  "ideas ideas.py $KIT"
+  "polish polish.py $OUT/polish-assets"
   "costs costs.py $KIT"
   "perf perf.py $KIT/examples/perf"
   "sizes sizes.py $KIT/examples/sizes"
@@ -44,7 +49,7 @@ for row in "${pages[@]}"; do
 done
 
 # The .html starters are generated from the .py ones (python3 template.py --out template.html, ...).
-for s in template perf sizes costs; do
+for s in template perf sizes costs ideas polish; do
   if ! (python3 "$s.py" --out "$OUT/$s.fresh.html" >/dev/null && cmp -s "$OUT/$s.fresh.html" "$s.html"); then
     echo "FAIL  $s.html is not what $s.py writes: python3 $s.py --out $s.html"; fail=1
   fi
