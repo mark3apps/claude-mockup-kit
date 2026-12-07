@@ -17,7 +17,7 @@ const url = require('url');
 // send box of its own shows, and a pick, a note, an ask, Cmd-D and the shell's restore, note and
 // listen messages all go through. Shoots the frame at the board's panel size and at phone size.
 // A prototype's round (README: Two phases): an Ideas page has at least four idea cards, each with Yes / Maybe / No and a
-// canvas that draws and moves; a Polish page has its KEPT FROM IDEAS box with Back to Ideas. Hosted, ready carries the
+// canvas that draws and moves (or, over the real screen, a mock-up that moves); a Polish page has its KEPT FROM IDEAS box with Back to Ideas. Hosted, ready carries the
 // page's phase and Back to Ideas reaches the shell.
 async function phaseErrors(f) {
   const phase = await f.evaluate(() => document.querySelector('meta[name="mock-phase"]')?.content || null);
@@ -33,12 +33,15 @@ async function phaseErrors(f) {
         cv.scrollIntoView({ block: 'center' });
         const wait = ms => new Promise(r => setTimeout(r, ms));
         await wait(250);
-        const a = cv.toDataURL();
+        // Over the real screen the drawing may only move the mock-up, and the still under it is what shows.
+        const ui = cv.dataset.field ? cv.parentElement.querySelector('.kui') : null;
+        const snap = () => cv.toDataURL() + (ui ? ui.innerHTML : '');
+        const a = snap();
         await wait(400);
-        const b = cv.toDataURL();
+        const b = snap();
         const c = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
-        let lit = 0;
-        for (let k = 0; k < c.length; k += 4) if (c[k] + c[k + 1] + c[k + 2] > 120) lit++;
+        let lit = ui ? 1 : 0;
+        for (let k = 0; k < c.length && !lit; k += 4) if (c[k] + c[k + 1] + c[k + 2] > 120) lit++;
         return { label: card.dataset.item, ynm, moves: a !== b, lit };
       }, i);
       if (got.none) errs.push(`idea ${got.label} has no canvas`);

@@ -19,10 +19,14 @@ python3 -c "from PIL import Image; Image.new('RGB', (1440, 900), (10, 12, 30)).s
 mkdir -p "$OUT/polish-assets/shots"
 python3 -c "from PIL import Image; [Image.new('RGB', (500, 280), (10, 12, 30)).save(f'$OUT/polish-assets/shots/{k}.png') for k in ('cruise', 'burn', 'turn', 'weave')]"
 
+# The Ideas starter lays its UI ideas over a still of today's screen: a plain stand-in.
+mkdir -p "$OUT/ideas-assets/shots"
+python3 -c "from PIL import Image; Image.new('RGB', (1440, 900), (10, 12, 30)).save('$OUT/ideas-assets/shots/today.png')"
+
 # name, make script, the folder its pictures and files are read from
 pages=(
   "template template.py $OUT/template-assets"
-  "ideas ideas.py $KIT"
+  "ideas ideas.py $OUT/ideas-assets"
   "polish polish.py $OUT/polish-assets"
   "costs costs.py $KIT"
   "perf perf.py $KIT/examples/perf"

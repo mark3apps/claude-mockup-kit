@@ -179,8 +179,8 @@ class Stage(El):
 
 PHASES = ('ideas', 'polish')
 IDEAS_MIN = 4  # an Ideas round has at least this many ideas (r380)
-IDEAS_WORDS = ('Quick animations, not the final look. Say yes, maybe or no to each, and note what is missing or wrong '
-               'in how it works.')
+IDEAS_WORDS = ('Quick animations on today\'s screen, not the final look, grouped by the question each answers. Say yes, '
+               'maybe or no to each, and note what is missing or wrong in how it works.')
 POLISH_WORDS = 'Rendered by the real game. Moving this round forward hands it off to build.'
 
 
@@ -194,7 +194,7 @@ class Page:
         if phase not in (None, *PHASES):
             raise SystemExit(f'phase {phase!r}: ideas, polish or None')
         self.phase = phase
-        self.ideas_, self.kept_ = None, None
+        self.ideas_, self.kept_, self.groups_ = None, None, []
         self.title, self.round_n, self.assets = title, round, Path(assets)
         self.css_, self.js_, self.late_, self.head_, self.parts, self.app_css = [], [], [], [], [], app_css
         self.lineup = None
@@ -432,29 +432,83 @@ class Page:
     # ---- the two phases (README: Two phases)
     def _no_capture(self, what):
         if self.phase == 'ideas':
-            raise SystemExit(f'an Ideas page shows quick animations drawn in code, never {what}: captures, films and game '
-                             'renders wait for the Polish phase')
+            raise SystemExit(f'an Ideas page shows quick animations drawn in code, never {what}: a still of today\'s '
+                             'screen goes under the ideas (group(screen=...) or idea(screen=...)); captures of new '
+                             'looks, films and game renders wait for the Polish phase')
 
     def ideas(self, words=IDEAS_WORDS):
-        """The Ideas box: the IDEAS bar, then a grid of idea() cards three across (one column on a phone).
-        idea() makes it when the page has not; returns the grid."""
+        """The Ideas box: the IDEAS bar, then one group() per question. group() makes it when the page has not."""
         if self.phase != 'ideas':
             raise SystemExit('ideas() is for an Ideas page: Page(..., phase="ideas")')
         if self.ideas_ is not None:
             raise SystemExit('an Ideas page has one ideas box')
-        box = self.add(el('div', el('div', el('b', 'IDEAS'), el('span', words), cls='kphase ideas'), cls='kideas'))
-        self.ideas_ = box.add(el('div', cls='kigrid'))
+        self.ideas_ = self.add(el('div', el('div', el('b', 'IDEAS'), el('span', words), cls='kphase ideas'), cls='kideas'))
         return self.ideas_
 
-    def idea(self, label, name, one, draw, asks='clarify'):
-        """One idea: a live canvas at 2:1 that the page's Mock.ideas({draw: (c, t) => ...}) function draws every
-        frame on a 300 × 150 field, a gold label and name, one line, Yes / Maybe / No and the note line."""
-        grid = self.ideas_ if self.ideas_ is not None else self.ideas()
+    def group(self, label, question, why=None, cols=2, screen=None, size='1440x900', view=None):
+        """One question the round decides, with its ideas side by side under it (r444: one big grid of every idea
+        could not be read). label is short (Q1), question is what Mark decides, why what decides it. screen: a still
+        of today's real screen that this group's ideas sit on, at size; view "x,y,w,h" shows only that part of it at
+        1:1 (the HUD corner an idea changes). today() and idea() after it land in this group."""
+        box = self.ideas_ if self.ideas_ is not None else self.ideas()
+        if any(g['label'] == label for g in self.groups_):
+            raise SystemExit(f'two groups labelled {label}')
+        sec = box.add(el('section', el('h3', el('b', label, cls='kq'), question), cls='kigroup', id=f'kq-{label}'))
+        if why:
+            sec.add(el('p', why, cls='why'))
+        g = {'label': label, 'question': question, 'screen': screen, 'size': size, 'view': view,
+             'grid': sec.add(el('div', cls='kigrid', style=f'--cols:{cols}')), 'ideas': 0}
+        self.groups_.append(g)
+        return g['grid']
+
+    def _group(self, what):
+        if self.phase != 'ideas':
+            raise SystemExit(f'{what} is for an Ideas page: Page(..., phase="ideas")')
+        if not self.groups_:
+            raise SystemExit(f'{what} goes in a group: call p.group("Q1", "the question it answers") first (r444: ideas '
+                             'are grouped by the question they answer, never one big grid)')
+        return self.groups_[-1]
+
+    def _screen(self, g, draw, ui, screen, size, view, name):
+        """What an idea or today tile shows: a canvas drawn in code, or the real screen (a still of today under
+        markup from the app's own classes, @@APP_CSS@@) with the draw function animating over it."""
+        screen = screen if screen is not None else g['screen']
+        size, view = size or g['size'], view if view is not None else g['view']
+        if not screen and not ui:
+            return el('canvas', cls='kidraw', data_draw=draw, aria_label=name)
+        W, H = (int(n) for n in size.split('x'))
+        x, y, w, h = (int(n) for n in view.split(',')) if view else (0, 0, W, H)
+        mk = [m if isinstance(m, El) else raw(m) for m in ([ui] if isinstance(ui, (str, El)) else (ui or ()))]
+        sv = el('div', *([img(screen, alt='', cls='bg')] if screen else []), el('div', *mk, cls='kui'),
+                el('canvas', cls='kidraw', data_draw=draw, data_field=f'{W}x{H}', width=W, height=H, aria_label=name),
+                cls='kview', style=f'--w:{W}px;--h:{H}px;left:{-x}px;top:{-y}px')
+        return el('div', el('div', sv, cls='stage kistage', data_size=f'{w}x{h}'), cls='stagebox', data_nobar=True)
+
+    def today(self, one, draw, ui=None, screen=None, size=None, view=None):
+        """The group's TODAY tile, first in its row: what the game does now, on the same screen as the ideas, to
+        judge them against. No verdict: it is no option."""
+        g = self._group('today()')
+        if g['ideas'] or g.get('today'):
+            raise SystemExit(f'today() comes first in group {g["label"]}, once')
+        g['today'] = True
+        body = el('div', el('h3', el('span', 'TODAY', cls='ktag'), 'What the game does now'), el('p', one, cls='one'),
+                  cls='body')
+        return g['grid'].add(el('article', self._screen(g, draw, ui, screen, size, view, 'today'), body, cls='kitoday'))
+
+    def idea(self, label, name, one, draw, asks='clarify', ui=None, screen=None, size=None, view=None):
+        """One idea in the current group: its look over a gold label and name, one line, Yes / Maybe / No and the note
+        line. draw names the page's Mock.ideas({K: (c, t, w, h, ui) => ...}) function, run every frame. Without a
+        screen or ui it draws the whole picture on a 300 × 150 canvas. With them (or the group's screen) the card
+        holds the real screen: screen a still of today, ui markup from the app's own classes laid over it in screen
+        pixels, and draw animates a canvas over both at the screen's size (w × h); its ui argument is the markup's
+        box, for moving or rewording the mock-up every frame. A UI idea is drawn this way, never in flat shapes."""
+        g = self._group('idea()')
         body = el('div', el('h3', name), el('p', one, cls='one'),
                   el('div', _verdict_seg(label.lower(), ('Yes', 'Maybe', 'No')), cls='pickrow'), cls='body')
         self.items_.append((label, name))
-        return grid.add(el('article', el('canvas', cls='kidraw', data_draw=draw, aria_label=f'{label} {name}'), body,
-                           cls='kidea', data_item=label, data_asks=asks))
+        g['ideas'] += 1
+        return g['grid'].add(el('article', self._screen(g, draw, ui, screen, size, view, f'{label} {name}'), body,
+                                cls='kidea', data_item=label, data_asks=asks))
 
     def kept(self, kept, dropped=(), notes='', rounds=None):
         """The KEPT FROM IDEAS box under the POLISH bar, on every Polish round: kept and dropped are
@@ -479,6 +533,12 @@ class Page:
             n = sum(1 for e in self.root.walk() if e.attrs.get('class') == 'kidea')
             if n < IDEAS_MIN:
                 raise SystemExit(f'an Ideas page has at least {IDEAS_MIN} ideas a round: this one has {n}')
+            if lone := [g['label'] for g in self.groups_ if not g['ideas']]:
+                raise SystemExit(f'group {", ".join(lone)} has no ideas')
+            if len(self.groups_) > 1 and not any('kiqs' in k.attrs.get('class', '') for k in self.ideas_.kids
+                                                 if isinstance(k, El)):
+                self.ideas_.kids.insert(1, el('nav', *[el('a', el('b', g['label']), ' ', g['question'],
+                                                           href=f'#kq-{g["label"]}') for g in self.groups_], cls='kiqs'))
         if self.phase == 'polish' and self.kept_ is None:
             raise SystemExit('a Polish page shows what was kept from Ideas: call kept(kept, dropped, notes, rounds)')
 
