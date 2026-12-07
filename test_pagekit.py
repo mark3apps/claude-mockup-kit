@@ -312,9 +312,42 @@ class Builder(unittest.TestCase):
 
     def ideas(self, n=4):
         p = Page('Thrusters', round=1, assets=self.dir, phase='ideas')
+        p.group('Q1', 'How does the flame show speed?')
         for i in range(n):
             p.idea(f'I{i + 1}', f'Idea {i + 1}', 'One line.', draw=f'd{i}')
         return p
+
+    def test_ideas_sit_in_groups_on_the_real_screen(self):
+        p = Page('Readout', round=1, assets=self.dir, phase='ideas')
+        with self.assertRaises(SystemExit) as e:
+            p.idea('A1', 'Corner', 'x', draw='a')
+        self.assertIn('p.group(', str(e.exception))
+        p.group('Q1', 'Where does the speed sit?', why='Read it mid-burn.', screen='shot.png', view='0,560,720,340')
+        p.today('A small panel.', draw='t', ui='<div class="panel">SPEED</div>')
+        for i in range(3):
+            p.idea(f'A{i + 1}', f'Idea {i + 1}', 'x', draw=f'a{i}', ui='<div class="panel">SPEED</div>')
+        with self.assertRaises(SystemExit):
+            p.today('again', draw='t')
+        p.group('Q2', 'How does the flame show speed?', cols=3)
+        with self.assertRaises(SystemExit):
+            p.group('Q2', 'twice')
+        p.idea('B1', 'Stretch', 'x', draw='b')
+        h = p.render()
+        self.assertEqual(h.count('class="kidea"'), 4)
+        self.assertEqual(h.count('class="kitoday"'), 1)
+        self.assertIn('class="kiqs"', h)  # two questions: links to each
+        self.assertIn('href="#kq-Q2"', h)
+        self.assertIn('data-size="720x340"', h)  # the view at 1:1
+        self.assertIn('data-field="1440x900"', h)  # drawn over the whole screen
+        self.assertIn('left:0px;top:-560px', h)
+        self.assertIn('@@IMG:shot.png@@', h)
+        self.assertIn('--cols:3', h)
+        self.assertLess(h.index('Where does the speed sit?'), h.index('How does the flame'))
+        self.assertEqual([lab for lab, _ in p.items()], ['A1', 'A2', 'A3', 'B1', 'ALL'])  # today is no option
+        p.group('Q3', 'Nothing here yet')
+        with self.assertRaises(SystemExit) as e:
+            p.render()
+        self.assertIn('Q3 has no ideas', str(e.exception))
 
     def test_ideas_page_draws_its_cards_and_says_its_phase(self):
         h = self.ideas().render()

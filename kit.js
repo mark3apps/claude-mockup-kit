@@ -57,11 +57,16 @@
   // {items} gives one line per item, "E2 Name: its picks".
   function itemName(it) {
     if (it.dataset.name) return it.dataset.name;
-    const h = it.matches('tr') ? it.firstElementChild : it.querySelector('h3, h2');
+    const h = itemHead(it);
     if (!h) return '';
     const c = h.cloneNode(true);
     c.querySelectorAll('.ilabel, .tag').forEach(e => e.parentNode.removeChild(e));
     return c.textContent.trim();
+  }
+  // An item's heading: its first cell in a row, else its body's heading, so a mock-up's own headings inside an idea's
+  // screen keep no label; else its first heading.
+  function itemHead(it) {
+    return it.matches('tr') ? it.firstElementChild : it.querySelector(':scope > .body h3, :scope > .body h2') || it.querySelector('h3, h2');
   }
   function itemTitle(it) { return `${it.dataset.item} ${itemName(it)}`.trim(); }
   function pickersOf(it) {
@@ -302,7 +307,8 @@
   function overlaps() {
     const out = [];
     $$('.stage').forEach(st => {
-      if (!shown(st)) return;
+      // An idea's screen moves its words on purpose, and how they sit is what the reviewer judges.
+      if (!shown(st) || st.closest('.kidea, .kitoday')) return;
       const ts = texts(st), ks = keeps(st), W = st.offsetWidth, H = st.offsetHeight;
       const nm = t => `"${(t.grp.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 28)}"`;
       ts.forEach((t, i) => {
@@ -453,6 +459,8 @@
         const prev = box.previousElementSibling;
         const bar = prev && prev.classList.contains('stagebar') ? prev : null;
         const top = topOf(bar || box);
+        // An idea's screen sits in its card, never pinned on its own.
+        if (box.closest('.kidea, .kitoday')) return;
         if (top && !box.parentElement.closest('.stagebox') && !stages.some(s => s.top === top)) stages.push({ box, bar, top, at: sibs.indexOf(top) });
       });
       phoneMoved = [];
@@ -633,7 +641,7 @@
       const row = it.matches('tr');
       if (!it.querySelector('.ilabel')) {
         const l = document.createElement('b'); l.className = 'ilabel'; l.textContent = it.dataset.item;
-        const h = row ? it.firstElementChild : it.querySelector('h3, h2');
+        const h = itemHead(it);
         if (h) h.prepend(l, ' '); else it.prepend(l);
       }
       const keys = (it.dataset.asks ?? 'more').split(/\s+/).filter(k => ASKS[k]);
@@ -704,7 +712,7 @@
             chip.addEventListener('click', () => it.scrollIntoView({ behavior: 'smooth', block: 'center' }), on);
             if (k !== 'dropped' && !it.querySelector('.tag.rtag')) {
               const tag = document.createElement('span'); tag.className = `tag rtag r-${k}`; tag.textContent = word;
-              const h = it.matches('tr') ? it.firstElementChild : it.querySelector('h3, h2');
+              const h = itemHead(it);
               if (h && !it.matches('tr')) h.after(tag); else (h || it).append(tag);
               it.classList.add(`k-${k}`);
             }
@@ -1079,8 +1087,10 @@
   }
 
   // ---- the two phases (README: Two phases). An idea card's canvas.kidraw[data-draw=K] is drawn every frame by the
-  // function the page gave Mock.ideas({K: (c, t) => ...}), on a 300 × 150 field scaled to the canvas, sharp at any
-  // width. A card off screen keeps its last frame; one that throws says so once and leaves the others running.
+  // function the page gave Mock.ideas({K: (c, t, w, h, ui) => ...}). A plain one is a 300 × 150 field scaled to the
+  // canvas, sharp at any width. One over the real screen (data-field="WxH", in an idea's .kview) is that screen at
+  // 1:1, cleared each frame so the still and the mock-up under it show, and ui is the mock-up's box. A card off
+  // screen keeps its last frame; one that throws says so once and leaves the others running.
   const ideaDraws = {};
   const IW = 300, IH = 150;
   function wireIdeas() {
@@ -1092,17 +1102,27 @@
       cvs.forEach(cv => io.observe(cv));
       run.signal.addEventListener('abort', () => io.disconnect());
     }
-    const bad = new Set();
+    const bad = new Set(), drawn = new Set();
     frame(t => cvs.forEach(cv => {
       const k = cv.dataset.draw, fn = ideaDraws[k];
       if (!fn) { if (!bad.has(k)) { bad.add(k); console.error(`idea draw "${k}" is not in Mock.ideas({...})`); } return; }
-      const r = devicePixelRatio || 1, w = Math.max(1, Math.round(cv.clientWidth * r)), h = Math.round(w * IH / IW);
-      if (!seen.has(cv) && cv.width === w) return;
-      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
       const c = cv.getContext('2d');
-      c.setTransform(w / IW, 0, 0, h / IH, 0, 0);
+      let fw = IW, fh = IH, ui = null;
+      if (cv.dataset.field) {
+        if (!seen.has(cv) && drawn.has(cv)) return;
+        [fw, fh] = cv.dataset.field.split('x').map(Number);
+        ui = cv.parentElement.querySelector('.kui');
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.clearRect(0, 0, cv.width, cv.height);
+      } else {
+        const r = devicePixelRatio || 1, w = Math.max(1, Math.round(cv.clientWidth * r)), h = Math.round(w * IH / IW);
+        if (!seen.has(cv) && cv.width === w) return;
+        if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+        c.setTransform(w / IW, 0, 0, h / IH, 0, 0);
+      }
+      drawn.add(cv);
       c.save();
-      try { fn(c, t, IW, IH); } catch (e) { if (!bad.has(k)) { bad.add(k); console.error(`idea draw "${k}": ${e.message}`); } }
+      try { fn(c, t, fw, fh, ui); } catch (e) { if (!bad.has(k)) { bad.add(k); console.error(`idea draw "${k}": ${e.message}`); } }
       c.restore();
     }));
   }
@@ -1279,7 +1299,7 @@
     keep(box, name, stage) { keepsNow.push({ box, name: name || `keep-out ${box.join(',')}`, st: stage }); return this; },
     ship(x, y, len, name) { return this.keep([x - len * .6, y - len * .6, x + len * .6, y + len * .6], name || 'a ship'); },
     on(fn) { listeners.push(fn); return this; },
-    // An Ideas page's draw functions, by the name each idea() card gives: {name: (ctx, t, 300, 150) => ...}.
+    // An Ideas page's draw functions, by the name each idea() card gives: {name: (ctx, t, w, h, ui) => ...}.
     ideas(map) { Object.assign(ideaDraws, map); return this; },
     keys(map) { Object.assign(keymap, map); return this; },
     text: () => picksText(),

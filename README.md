@@ -130,7 +130,8 @@ Build from these before writing anything new. Markup and script details are unde
 | Hosted note line | (automatic on the board) | `.knline > .ninp > textarea[data-note] + button.mic` | A note line under every item, with a mic and ⌘D; see Hosted pages |
 | Columns | `columns(template)`, `into(box)` | `.kcols` (`--cols`) | Side-by-side boxes, one under another on a narrow page |
 | Phase | `Page(phase='ideas' \| 'polish')` | `meta[name="mock-phase"]`, `.kphase.ideas` / `.kphase.polish` | A prototype's round says its phase: in `meta()`, `page.json`, the upload and the `ready` message. A Polish page opens with the filled POLISH bar; see Two phases |
-| Idea card | `ideas(words)`, `idea(label, name, one, draw, asks)` | `.kideas > .kphase.ideas + .kigrid > article.kidea[data-item]` (`canvas.kidraw[data-draw]`, `.body`), `Mock.ideas({name: (c, t) => ...})` | The IDEAS bar over idea cards three across (one column under 760 px): a live canvas at 2:1 drawn every frame on a 300 × 150 field, a gold label and name, one line, Yes / Maybe / No and Clarify |
+| Idea group | `ideas(words)`, `group(label, question, why, cols, screen, size, view)`, `today(one, draw, ui, screen, size, view)` | `.kideas > .kphase.ideas + nav.kiqs + section.kigroup#kq-Q1` (`h3 > b.kq`, `p.why`, `.kigrid`), `article.kitoday` | The IDEAS bar, links to each question, then one group per question: its label and question, what decides it, and its ideas `cols` across (one column under 760 px), a dashed TODAY tile first. `screen` is a still of today's screen the group's ideas sit on, `view` "x,y,w,h" the part of it shown at 1:1 |
+| Idea card | `idea(label, name, one, draw, asks, ui, screen, size, view)` | `article.kidea[data-item]` (`canvas.kidraw[data-draw]` or `.stagebox > .stage.kistage > .kview` with `img.bg`, `.kui`, `canvas.kidraw[data-field]`; `.body`), `Mock.ideas({name: (c, t, w, h, ui) => ...})` | One idea in the current group: a canvas drawn every frame on a 300 × 150 field, or the real screen (a still of today under `ui` markup from the app's own classes) with the draw function animating over it at the screen's size and moving the markup through `ui`; a gold label and name, one line, Yes / Maybe / No and Clarify |
 | Kept box | `kept(kept, dropped, notes, rounds)` | `.kkept` (`h4`, `ul > li`, `li.gone > s`, `button.kback[data-back="ideas"]`) | Under the POLISH bar on every Polish round: the ideas kept with their labels, the dropped ones struck through, the reviewer's notes and Back to Ideas |
 
 ### Picks above are the answer
@@ -250,13 +251,19 @@ A prototype goes through two phases, **Ideas** then **Polish**, and each round's
 `Page(..., phase='ideas')` or `phase='polish'`. The phase travels in `meta()`, `page.json`, the upload and the
 `ready` message; a page with no phase is any other page and works as before.
 
-- **Ideas** (`ideas.py`). At least four ideas a round, each an `idea()` card whose canvas a draw function in
-  `Mock.ideas({...})` animates. Draw them quickly and plainly: flat shapes, a gradient jet, fading particles, a
-  readout bar, a label, with real motion and the numbers that decide the idea, and today beside the idea where that
-  helps. No art pass and no hand-drawn styling: the reviewer judges how the idea works, so a drawing too bare to
-  decide on is as wrong as a finished one. The answers are Yes, Maybe or No and a note on what is missing or wrong.
-  pagekit refuses on an Ideas page anything that shows a capture, film or render (`stage.bg`, `stage.hud`,
-  `compare`, `stills`, `flip`, `videos`, a mixer's video, `inset(shot=...)`) and fewer than four ideas.
+- **Ideas** (`ideas.py`). At least four ideas a round, grouped by the question each answers: one `group()` per
+  question (Q1 Where does the speed sit?), a `today()` tile first so each idea is judged against what the game does
+  now, then its `idea()` cards side by side. Every idea is a quick animation run by a draw function in
+  `Mock.ideas({...})`. An idea about the UI (a panel, a readout, a card, a button) is built from the app's own
+  classes (`@@APP_CSS@@`, the project's add-on) laid over a still of today's screen, cropped with `view` to the part
+  it changes and shown at 1:1, so it looks like the real UI and the reviewer can judge it as UI (r444: flat shapes
+  could not be judged as UI, and one big grid of ideas could not be read). An idea about the world may be a plain
+  drawing in code: flat shapes, a gradient jet, fading particles, a readout bar, with real motion and the numbers
+  that decide it, over today's screen where that helps. No art pass and no hand-drawn styling: a drawing too bare
+  to decide on is as wrong as a finished one. The answers are Yes, Maybe or No and a note on what is missing or
+  wrong. pagekit refuses an idea outside a group, a group with no ideas, fewer than four ideas, and anything that
+  shows a capture of a new look, a film or a render (`stage.bg`, `stage.hud`, `compare`, `stills`, `flip`,
+  `videos`, a mixer's video, `inset(shot=...)`); a still of today goes only under the ideas, as `screen`.
 - **Polish** (`polish.py`). Only the ideas kept, in the real game's look: renders, captures and films. The POLISH
   bar comes with the phase; `kept()` is required and sits under it on every round, with Back to Ideas. The rest of
   the page is any round's page, its items on Keep / Change / Drop.

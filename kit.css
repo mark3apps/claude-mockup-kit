@@ -336,16 +336,33 @@ html.khosted .kask.sent { color: var(--k-green); border-color: var(--k-green); }
 .kphase b { flex: none; font: 700 11px/18px system-ui, var(--k-ui); letter-spacing: .12em; padding: 0 8px; border-radius: 4px; border: 1px solid #f472b6; color: #f472b6; }
 .kphase.polish { margin-bottom: 12px; border-width: 1.5px; }
 .kphase.polish b { background: #f472b6; color: #14101f; }
-/* an Ideas page's box: the bar, then idea cards three across, one column on a phone */
+/* an Ideas page's box: the bar, the questions as links, then one group per question with its ideas side by side
+   (--cols across, one column on a phone). A TODAY tile, dashed, opens a group's row. */
 .kideas { padding: 14px; border-radius: 12px; border: 1px solid #2c2547; background: #0c0a18; display: grid; gap: 14px; }
-.kigrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.kiqs { display: flex; flex-wrap: wrap; gap: 6px 10px; font: 400 13px/18px system-ui, var(--k-ui); }
+.kiqs a { padding: 3px 10px; border-radius: 6px; border: 1px solid #3a3160; color: #c9c3dd; text-decoration: none; }
+.kiqs a:hover { border-color: #f472b6; color: #fff; }
+.kiqs b { color: #f472b6; font: 700 12px ui-monospace, Menlo, monospace; }
+.kigroup { display: grid; gap: 8px; min-width: 0; scroll-margin-top: 12px; }
+.kigroup + .kigroup { margin-top: 6px; padding-top: 16px; border-top: 1px solid #2c2547; }
+.kigroup > h3 { margin: 0; display: flex; gap: 10px; align-items: baseline; font: 700 17px/24px system-ui, var(--k-ui); color: #fff; }
+.kigroup > h3 .kq { flex: none; padding: 1px 7px; border-radius: 4px; background: #f472b6; font: 700 12px/18px ui-monospace, Menlo, monospace; color: #14101f; }
+.kigroup > .why { margin: 0; font: 400 13.5px/19px system-ui, var(--k-ui); color: #a59fbd; }
+.kigrid { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 12px; align-items: start; }
 @media (max-width: 760px) { .kigrid { grid-template-columns: minmax(0, 1fr); } }
-.kidea { margin: 0; border: 1px solid #2c2547; border-radius: 10px; overflow: hidden; background: #14101f; min-width: 0; }
-.kidea canvas { display: block; width: 100%; aspect-ratio: 2; background: #0f0c1c; }
-.kidea .body { display: grid; gap: 0; padding: 10px 12px 12px; }
-.kidea h3 { margin: 0 0 2px; font: 700 14.5px/20px system-ui, var(--k-ui); color: #fff; }
+.kidea, .kitoday { margin: 0; border: 1px solid #2c2547; border-radius: 10px; overflow: hidden; background: #14101f; min-width: 0; }
+.kitoday { border: 1px dashed #4a4466; background: #100e18; }
+.kidea > canvas, .kitoday > canvas { display: block; width: 100%; aspect-ratio: 2; background: #0f0c1c; }
+.kidea > .stagebox, .kitoday > .stagebox { border-radius: 0; box-shadow: none; margin: 0 auto; }
+.kistage .kview { position: absolute; width: var(--w); height: var(--h); transform: translate(0, 0); }
+.kistage .kview > .kui { position: absolute; inset: 0; }
+.kistage .kview > canvas.kidraw { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 7; pointer-events: none; }
+.kidea .body, .kitoday .body { display: grid; gap: 0; padding: 10px 12px 12px; }
+.kidea h3, .kitoday h3 { margin: 0 0 2px; font: 700 14.5px/20px system-ui, var(--k-ui); color: #fff; }
+.kitoday h3 .ktag { margin-right: 6px; padding: 1px 6px; border-radius: 4px; border: 1px solid #6b6588; font: 700 11px/16px system-ui, var(--k-ui); letter-spacing: .1em; color: #c9c3dd; vertical-align: 1px; }
 .kidea h3 .ilabel { margin-right: 4px; padding: 1px 6px; border-radius: 4px; font: 700 12px ui-monospace, Menlo, monospace; letter-spacing: 0; color: #1a1206; vertical-align: 1px; }
-.kidea .one { margin: 0 0 8px; font: 400 13.5px/19px system-ui, var(--k-ui); color: #c9c3dd; }
+.kidea .one, .kitoday .one { margin: 0 0 8px; font: 400 13.5px/19px system-ui, var(--k-ui); color: #c9c3dd; }
+.kitoday .one { margin: 0; }
 .kidea .pickrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .kidea .seg button { padding: 4px 12px; border-radius: 7px; border-color: #3a3160; background: transparent; font: 600 12.5px system-ui, var(--k-ui); letter-spacing: 0; color: #c9c3dd; }
 .kidea .kasks { margin-top: 8px; }
