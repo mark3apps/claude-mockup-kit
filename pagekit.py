@@ -316,13 +316,18 @@ class Page:
                 self.questions_.append((label, question))
         if verdict:
             body.add(el('div', el('span', name.upper()), _verdict_seg(label.lower(), verdict), cls='pickrow'))
-        a = el('div', cls='art')
-        if art is not None:
-            a.add(art if isinstance(art, (El, raw)) else img(art, alt=name, w=680))
-        if cap:
-            a.add(el('p', cap, cls='cap'))
+        # No picture and no caption: no .art cell, and .noart gives the body the whole card (an empty
+        # cell under hosted kit.css's 250 px column squeezed the words one to a line, r592).
+        a = None
+        if art is not None or cap:
+            a = el('div', cls='art')
+            if art is not None:
+                a.add(art if isinstance(art, (El, raw)) else img(art, alt=name, w=680))
+            if cap:
+                a.add(el('p', cap, cls='cap'))
         self.items_.append((label, name))
-        return box.add(el('article', a, body, cls='pitch', data_item=label, data_asks=asks, data_when=when))
+        return box.add(el('article', *([a] if a is not None else []), body, cls='pitch noart' if a is None else 'pitch',
+                          data_item=label, data_asks=asks, data_when=when))
 
     def answer(self, item, title, steps, tag='CLARIFIED'):
         """Under an item, after a Clarify (steps) or Show me in context (tag='IN CONTEXT ADDED') press.

@@ -516,6 +516,14 @@ class Builder(unittest.TestCase):
         self.assertEqual(b['items'][0], {'label': 'E1', 'name': 'Vine'})
         self.assertIn('@@KIT_JS@@', b['html'])
 
+    def test_pitch_without_art_has_no_art_cell(self):
+        p = Page('T', assets=self.dir)
+        p.pitch('E1', 'V', 'one')
+        p.pitch('E2', 'W', 'two', cap='a caption only')
+        h = p.render()
+        self.assertIn('class="pitch noart"', h)
+        self.assertEqual(h.count('class="art"'), 1)
+
     def test_raw_svg_art_is_kept(self):
         p = Page('T', assets=self.dir)
         p.pitch('E1', 'V', 'one', art=raw('<svg viewBox="0 0 1 1"></svg>'))

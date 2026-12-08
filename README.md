@@ -79,7 +79,7 @@ and logical forms included, so the stage keeps its own size), keeps `@keyframes`
 | `strip.py` | Stacks recorded frames into one tall picture for a flipbook |
 | `check.sh` | Builds every starter and example through pagekit and runs `shot.js` on each, standalone and hosted, plus the tests: run it before a kit PR |
 | `shot.js` | Checks a built page in Playwright: clicks every pick, shoots the stage, flags errors, sideways scroll and a page missing the review standard; `--hosted` checks a framed page's messages |
-| `examples/pitch/make.py` | Two pitch cards with Build / Later / No verdicts; needs no captures |
+| `examples/pitch/make.py` | Three pitch cards with Build / Later / No verdicts, one without art; needs no captures |
 | `examples/components/make.py` | A round banner, columns, a player driving a drawn stage with a sound clip, a live close-up and a stat table; needs no captures |
 | `examples/mixer/make.py` | A sound mixer over twelve clips in three event groups and a fast travel video, opening on a sent mix (`start-r7.json`) |
 | `examples/sizes/` | Four made-up sprites the `sizes.py` starter is checked over |
@@ -108,7 +108,7 @@ Build from these before writing anything new. Markup and script details are unde
 | Before/after | `compare(before, after, labels)` | `.compare[data-before][data-after]` with two `img` | A drag slider between two captures |
 | Stills | `stills(shots)` | `.stills > figure > img[data-full]` | A gallery that opens each still at 1:1 |
 | World effect layers | `stage.bg`, `stage.layer(kind)`, `stage.hud(path)` | `.bg` bare, `canvas.fx`, `img.hudl`, `canvas.fxtop` | An effect drawn into the world under the real HUD, and anything over it; see World effects |
-| Pitch card | `pitch(label, name, one, rows, art, tags, question)` | `.pitches > article.pitch` (`.art`, `.body`, `.tag.rec/.big`, `.one`, `dl`, `dt.q`, `.pickrow`) | One idea per card for a feature pitch: a picture beside What/How/Get rows and an open question |
+| Pitch card | `pitch(label, name, one, rows, art, tags, question)` | `.pitches > article.pitch` (`.art`, `.body`, `.tag.rec/.big`, `.one`, `dl`, `dt.q`, `.pickrow`) | One idea per card for a feature pitch: a picture beside What/How/Get rows and an open question; with no `art` or `cap` the card is `.pitch.noart` and its words take the whole width |
 | Verdict | `verdict=` on `item`, `pitch` | `.seg[data-verdict]` (empty: Keep / Change / Drop; or your own buttons, as Build / Later / No) | A pick per item that starts unpicked; pressing the picked one again clears it. Never on an item a choice already picks (look B under a LOOK choice): the choice is the pick, its words go in the send, and pagekit refuses the page that asks twice. `{verdicts}` groups them as "Build A, B. Later C." |
 | Inset | `inset(shot, at, zoom, size, cap)` | `.inset[data-at="x,y"][data-zoom]` + `img`, optional `canvas.fx`, `.cap` | A close-up of a capture round one spot (a small thing is a few pixels at 1:1), with a caption and room to draw over it |
 | Live close-up | `inset(at=..., live=True)` | `.inset.live[data-at][data-zoom]` (`data-stage`) | The same close-up of an animated stage, redrawn every frame; move `data-at` to follow something |

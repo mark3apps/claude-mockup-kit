@@ -15,7 +15,7 @@ const url = require('url');
 // over a local http server that closes at the end and framed as the board frames it (sandboxed scripts,
 // no same origin). Fails unless the page says ready with its items, every item has a note line, no
 // send box of its own shows, and a pick, a note, an ask, Cmd-D and the shell's restore, note and
-// listen messages all go through. Shoots the frame at the board's panel size and at phone size.
+// listen messages all go through, and every pitch card keeps its words at least half its width. Shoots the frame at the board's panel size and at phone size.
 // A prototype's round (README: Two phases): an Ideas page has at least four idea cards, each with Yes / Maybe / No and a
 // canvas that draws and moves (or, over the real screen, a mock-up that moves); a Polish page has its KEPT FROM IDEAS box with Back to Ideas. Hosted, ready carries the
 // page's phase and Back to Ideas reaches the shell.
@@ -61,6 +61,15 @@ async function clipErrors(f) {
     ...Mock.video.names().map(n => Mock.video.check(n))]))).filter(Boolean);
 }
 
+// A pitch card's words keep at least half its width: an art-less card that kept an empty .art cell under hosted
+// kit.css's 250 px column wrapped them almost a word a line (r592, a 36,000 px page).
+async function pitchErrors(f, name) {
+  return (await f.evaluate(() => [...document.querySelectorAll('.pitch')].filter(c => c.getClientRects().length).map(c => {
+    const b = c.querySelector(':scope > .body'), cw = c.getBoundingClientRect().width, bw = b ? b.getBoundingClientRect().width : 0;
+    return bw < cw / 2 ? `${c.dataset.item || 'a pitch'}'s words are ${Math.round(bw)} px of a ${Math.round(cw)} px card` : '';
+  }).filter(Boolean))).map(e => `${name}: ${e}`);
+}
+
 async function hosted(frameDoc, out, settle) {
   const http = require('http');
   const dir = path.dirname(path.resolve(frameDoc));
@@ -98,6 +107,7 @@ async function hosted(frameDoc, out, settle) {
       await p.close();
     };
     await run(1220, 960, 'panel', async (p, f) => {
+      errs.push(...await pitchErrors(f, 'panel'));
       for (const e of await clipErrors(f)) errs.push(`panel: ${e}`);
       const got = () => p.evaluate(() => window.got);
       const ready = (await got()).find(m => m.type === 'ready');
@@ -214,6 +224,7 @@ async function hosted(frameDoc, out, settle) {
         .filter(e => e.getClientRects().length && !e.closest('.stage, .inset') && e.getBoundingClientRect().height > innerHeight)
         .map(e => `${e.alt || e.className || e.tagName.toLowerCase()} ${Math.round(e.getBoundingClientRect().height)} px tall`));
       for (const t of tall) errs.push(`wide: a picture is taller than the ${await f.evaluate(() => innerHeight)} px frame: ${t}`);
+      errs.push(...await pitchErrors(f, 'wide'));
     });
     await run(390, 728, 'phone');
   } finally {
@@ -244,6 +255,7 @@ async function hosted(frameDoc, out, settle) {
   await p.waitForTimeout(settle);
   errs.push(...await clipErrors(p.mainFrame()));
   errs.push(...(await phaseErrors(p.mainFrame())).errs);
+  errs.push(...await pitchErrors(p.mainFrame(), 'desktop'));
   await p.evaluate(() => scrollTo(0, 0));
 
   const stage = async name => {
