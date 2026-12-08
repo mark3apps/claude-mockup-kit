@@ -299,7 +299,8 @@ class Page:
               verdict=('Build', 'Later', 'No'), bars=None, when=None):
         """One idea per card: a picture (a path, img(), or raw SVG) beside What/How/Get rows, an open
         question and a verdict (Build / Later / No by default; True for Keep / Change / Drop).
-        tags: (words, 'rec' | 'big' | '') chips by the name."""
+        tags: (words, 'rec' | 'big' | '') chips by the name. With no art and no cap the card is .noart, its
+        words the whole width; a cap alone keeps the picture column, for a caption that stands in for a picture."""
         host = self.here
         last = host.kids[-1] if host.kids else None
         box = last if isinstance(last, El) and last.attrs.get('class') == 'pitches' else host.add(el('div', cls='pitches'))
@@ -316,13 +317,18 @@ class Page:
                 self.questions_.append((label, question))
         if verdict:
             body.add(el('div', el('span', name.upper()), _verdict_seg(label.lower(), verdict), cls='pickrow'))
-        a = el('div', cls='art')
-        if art is not None:
-            a.add(art if isinstance(art, (El, raw)) else img(art, alt=name, w=680))
-        if cap:
-            a.add(el('p', cap, cls='cap'))
+        # No picture and no caption: no .art cell, and .noart gives the body the whole card (r592: a page
+        # that hid the empty cell dropped the words into hosted kit.css's 250 px column).
+        a = None
+        if art is not None or cap:
+            a = el('div', cls='art')
+            if art is not None:
+                a.add(art if isinstance(art, (El, raw)) else img(art, alt=name, w=680))
+            if cap:
+                a.add(el('p', cap, cls='cap'))
         self.items_.append((label, name))
-        return box.add(el('article', a, body, cls='pitch', data_item=label, data_asks=asks, data_when=when))
+        return box.add(el('article', *([a] if a is not None else []), body, cls='pitch noart' if a is None else 'pitch',
+                          data_item=label, data_asks=asks, data_when=when))
 
     def answer(self, item, title, steps, tag='CLARIFIED'):
         """Under an item, after a Clarify (steps) or Show me in context (tag='IN CONTEXT ADDED') press.

@@ -149,6 +149,7 @@ kbd { font: 600 11px var(--k-data); border: 1px solid var(--k-line2); border-rad
 /* ---- pitch cards: one idea each, a picture beside its rows, and a Build / Later / No verdict */
 .pitches { display: grid; gap: 14px; }
 .pitch { display: grid; grid-template-columns: 340px minmax(0, 1fr); background: var(--k-panel); border: 1px solid var(--k-line); border-radius: 10px; overflow: hidden; scroll-margin-top: 12px; }
+.pitch.noart { grid-template-columns: minmax(0, 1fr); }
 .pitch .art { background: radial-gradient(120% 120% at 0% 50%, #120c24, #07060f 70%); border-right: 1px solid var(--k-line); display: grid; align-content: center; padding: 10px; }
 .pitch .art svg, .pitch .art img { width: 100%; height: auto; display: block; }
 .pitch .art .cap { margin: 4px 4px 0; font-size: 12px; color: var(--k-dim); text-align: center; }
@@ -299,7 +300,7 @@ html.khosted .pitch .pickrow > span:not(.kasks) { display: none; }
 html.khosted .pitch .body { padding: 12px 18px; gap: 8px; }
 html.khosted .kask { border-style: solid; color: var(--k-dim); border-color: var(--k-line2); background: var(--k-panel2); font-size: 11px; padding: 5px 9px; }
 html.khosted .kask.sent { color: var(--k-green); border-color: var(--k-green); }
-@media (min-width: 861px) { html.khosted .pitch { grid-template-columns: 250px minmax(0, 1fr); } html.khosted .pitch .art svg { max-height: 132px; } }
+@media (min-width: 861px) { html.khosted .pitch:not(.noart) { grid-template-columns: 250px minmax(0, 1fr); } html.khosted .pitch .art svg { max-height: 132px; } }
 .knline { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; }
 .knline > span { font: 600 10px var(--k-data); letter-spacing: 2px; color: var(--k-dim); }
 .knrow > td { padding-top: 0; border-top: none; white-space: normal; }

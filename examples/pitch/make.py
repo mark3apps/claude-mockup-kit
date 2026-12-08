@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """A pitch page: one card per idea, each a labelled item with a Build / Later / No verdict (nothing
-picked until pressed) and the asks that fit it. Two cards from an outer-system finds pitch, one with bars."""
+picked until pressed) and the asks that fit it. Three cards from an outer-system finds pitch: one with bars,
+one with no picture."""
 import sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 from pagekit import Page, raw
 
-p = Page('Pitch Cards', round=1, heading='OUTER FINDS', sub='2 IDEAS · PICK BUILD, LATER OR NO ON EACH', width=1200, app_css=False, assets=HERE)
+p = Page('Pitch Cards', round=1, heading='OUTER FINDS', sub='3 IDEAS · PICK BUILD, LATER OR NO ON EACH', width=1200, app_css=False, assets=HERE)
 p.lede('Each card is one idea: what it is, how you find it, what you get. The open question is the call still to make.')
 p.pitch('E1', 'Stray Moon', 'A moon that lost its planet, on a slow, tilted lap of the sun far out. Bring it home and it becomes a moon of the planet you give it to.',
         art=raw('<svg viewBox="0 0 360 220" role="img" aria-label="A stray moon on a tilted lap of the sun">'
@@ -24,6 +25,8 @@ p.pitch('E2', 'Beyond the Wall', 'Past the Oort line, something answers your sca
                 '<circle class="ice" cx="336" cy="60" r="5"/><text class="lbl" x="230" y="200">BEYOND THE WALL</text></svg>'),
         tags=[('BIG BUILD', 'big')], bars=[('TODAY', -46, '−46'), ('BUILT', -23, '−23', 'e2=build')],
         rows={'What you do': 'Cross the line and come back with what you find.'}, question='Does it need its own sky?')
+p.pitch('E3', 'Wake Echo', 'A word-only idea, no picture: the card gives its words the full width.',
+        rows={'What you hear': 'Your engine wash comes back off a big body a beat later.'}, question='Only near gas giants?')
 p.picks(heading='COPY FOR THE CHAT')
 p.css('''.art .sun { fill: #ffc964; } .art .orb { fill: none; stroke: #33284f; }
 .art .path { fill: none; stroke: #9fd8ff; stroke-dasharray: 4 4; } .art .world { fill: #6a8cff; }
