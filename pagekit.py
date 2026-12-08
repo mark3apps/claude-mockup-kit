@@ -316,8 +316,8 @@ class Page:
                 self.questions_.append((label, question))
         if verdict:
             body.add(el('div', el('span', name.upper()), _verdict_seg(label.lower(), verdict), cls='pickrow'))
-        # No picture and no caption: no .art cell, and .noart gives the body the whole card (an empty
-        # cell under hosted kit.css's 250 px column squeezed the words one to a line, r592).
+        # No picture and no caption: no .art cell, and .noart gives the body the whole card (r592: a page
+        # that hid the empty cell dropped the words into hosted kit.css's 250 px column).
         a = None
         if art is not None or cap:
             a = el('div', cls='art')

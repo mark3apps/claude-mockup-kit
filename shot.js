@@ -61,12 +61,16 @@ async function clipErrors(f) {
     ...Mock.video.names().map(n => Mock.video.check(n))]))).filter(Boolean);
 }
 
-// A pitch card's words keep at least half its width: an art-less card that kept an empty .art cell under hosted
-// kit.css's 250 px column wrapped them almost a word a line (r592, a 36,000 px page).
+// Pitch cards (r592): an art-less card kept an empty .art cell, and a page that hid it dropped the words into hosted
+// kit.css's 250 px column. So: no empty .art cell, a .noart card's words span the card, and any card's words keep
+// at least half its width.
 async function pitchErrors(f, name) {
   return (await f.evaluate(() => [...document.querySelectorAll('.pitch')].filter(c => c.getClientRects().length).map(c => {
-    const b = c.querySelector(':scope > .body'), cw = c.getBoundingClientRect().width, bw = b ? b.getBoundingClientRect().width : 0;
-    return bw < cw / 2 ? `${c.dataset.item || 'a pitch'}'s words are ${Math.round(bw)} px of a ${Math.round(cw)} px card` : '';
+    const id = c.dataset.item || 'a pitch', art = c.querySelector(':scope > .art'), b = c.querySelector(':scope > .body');
+    const cw = c.clientWidth, bw = b ? b.getBoundingClientRect().width : 0;
+    if (art && !art.children.length) return `${id} has an empty .art cell`;
+    if (c.classList.contains('noart') && (art || bw < cw - 2)) return `${id} is .noart but its words are ${Math.round(bw)} px of a ${cw} px card`;
+    return bw < cw / 2 ? `${id}'s words are ${Math.round(bw)} px of a ${cw} px card` : '';
   }).filter(Boolean))).map(e => `${name}: ${e}`);
 }
 
