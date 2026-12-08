@@ -299,7 +299,8 @@ class Page:
               verdict=('Build', 'Later', 'No'), bars=None, when=None):
         """One idea per card: a picture (a path, img(), or raw SVG) beside What/How/Get rows, an open
         question and a verdict (Build / Later / No by default; True for Keep / Change / Drop).
-        tags: (words, 'rec' | 'big' | '') chips by the name."""
+        tags: (words, 'rec' | 'big' | '') chips by the name. With no art and no cap the card is .noart, its
+        words the whole width; a cap alone keeps the picture column, for a caption that stands in for a picture."""
         host = self.here
         last = host.kids[-1] if host.kids else None
         box = last if isinstance(last, El) and last.attrs.get('class') == 'pitches' else host.add(el('div', cls='pitches'))

@@ -15,7 +15,8 @@ const url = require('url');
 // over a local http server that closes at the end and framed as the board frames it (sandboxed scripts,
 // no same origin). Fails unless the page says ready with its items, every item has a note line, no
 // send box of its own shows, and a pick, a note, an ask, Cmd-D and the shell's restore, note and
-// listen messages all go through, and every pitch card keeps its words at least half its width. Shoots the frame at the board's panel size and at phone size.
+// listen messages all go through, and the pitch cards pass pitchErrors (no empty .art cell, a .noart card's words span it,
+// every card's words keep half its width). Shoots the frame at the board's panel size and at phone size.
 // A prototype's round (README: Two phases): an Ideas page has at least four idea cards, each with Yes / Maybe / No and a
 // canvas that draws and moves (or, over the real screen, a mock-up that moves); a Polish page has its KEPT FROM IDEAS box with Back to Ideas. Hosted, ready carries the
 // page's phase and Back to Ideas reaches the shell.
