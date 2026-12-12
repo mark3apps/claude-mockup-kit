@@ -176,6 +176,39 @@ class Stage(El):
         """A button inside the stage that sets picks ("sit=report rpt=feature"), flashes a line, or replays."""
         return el('button', words, cls=cls, data_set=set, data_toast=toast, data_replay=replay, data_when=when)
 
+    def view(self, name, cls=None, when=None, **attrs):
+        """A box the page's Mock.view(name, (store, picks) => ...) draws, again after every Mock.put() and pick
+        (README: Web app pages). Place it with cls and the page's css(), or fill the stage with cls='kfill'."""
+        if self.page is not None:
+            self.page.webapp()
+        return self.add(el('div', cls=cls, data_view=name, data_when=when, **attrs))
+
+
+# The app views a web app mock-up shows (README: Web app pages): a size preset or "WxH".
+SURFACES = {'desktop': '1440x900', 'laptop': '1280x800', 'tv': '1920x1080', 'tablet': '820x1180', 'phone': '390x844'}
+PHONE_MAX = 700  # a surface narrower than this is a phone: its menus and dialogs are bottom sheets
+
+
+class Surfaces(El):
+    """A row of app surfaces side by side at one scale: .surface() adds one and returns its Stage."""
+    page = None
+
+    def surface(self, name, size='desktop', label=None, sub=None, phone=None, weight=None, keepout=None, **attrs):
+        """One app view at its real size: name (lower case) is how script finds it (Mock.surface(name)); size a
+        SURFACES preset or "WxH"; label the heading over it; phone=True makes menus and dialogs bottom sheets (default:
+        narrower than 700 px); weight its share of the row (default its width, so every surface shows at one scale)."""
+        size = SURFACES.get(size, size)
+        if not re.fullmatch(r'\d+x\d+', size):
+            raise SystemExit(f'surface {name!r}: size {size!r} is not a preset ({", ".join(SURFACES)}) or WxH')
+        w = int(size.split('x')[0])
+        phone = w < PHONE_MAX if phone is None else phone
+        st = Stage('div', cls='stage ksurfstage' + (' kphonesurf' if phone else ''), data_size=size,
+                   data_surface=name, data_keepout=keepout, **attrs)
+        st.page = self.page
+        head = el('div', label or name.upper(), *([el('small', sub)] if sub else []), cls='ksurfname')
+        self.row.add(el('div', head, el('div', st, cls='stagebox'), cls='ksurf', style=f'--sw:{weight or w}'))
+        return st
+
 
 PHASES = ('ideas', 'polish')
 IDEAS_MIN = 4  # an Ideas round has at least this many ideas (r380)
@@ -208,6 +241,7 @@ class Page:
         self.questions_ = []
         self.sounds_, self.sound_el = {}, None
         self.videos_, self.video_el = {}, None
+        self.store_ = None
 
     # ---- where things go
     @property
@@ -268,6 +302,41 @@ class Page:
         st.page = self
         self.add(el('div', st, cls='stagebox', data_nobar=not bar))
         return st
+
+    # ---- web app pages (README: Web app pages)
+    def webapp(self):
+        """Loads the web app pieces (webapp.js): Mock.h, the store and views, menus, dialogs, notices, flash, sortable
+        and drag. surfaces(), store(), view() and steps() load them for you; call it for a page that uses them alone."""
+        self.part('WEBAPP')
+        return self
+
+    def surfaces(self, *sizes):
+        """A row of app surfaces side by side at one scale, with SHOW CLICKABLE. Add each with .surface(name, size,
+        label); or pass (name, size, label) tuples and get their stages back in order."""
+        self.webapp()
+        box = self.add(Surfaces('div', el('div', cls='ksurfbar'), cls='ksurfaces'))
+        box.page = self
+        box.row = box.add(el('div', cls='ksurfrow'))
+        if sizes:
+            return [box.surface(*s) for s in sizes]
+        return box
+
+    def store(self, data):
+        """The app's state at the start, as Mock.store (JSON-able). Mock.put(patch) changes it and redraws every view."""
+        self.webapp()
+        self.store_ = data
+        return self
+
+    def steps(self, key, steps, label='STEP'):
+        """The moments of a flow, one at a time: steps is [(value, words)]; the shown one is Mock.state[key], so
+        when="key=2" shows a thing at that step. Not a pick: it never reaches the send."""
+        self.webapp()
+        bar = el('div', el('span', label), el('button', '‹', cls='kbtn', type='button', data_step_prev=True,
+                                              aria_label='Back a step'),
+                 *[el('button', w, type='button', data_step=str(v)) for v, w in steps],
+                 el('button', '›', cls='kbtn', type='button', data_step_next=True, aria_label='Next step'),
+                 cls='ksteps', data_steps=key)
+        return self.add(bar)
 
     def player(self, id='player', length=10, speeds=(1,), speed=None, phases=(), draw=None):
         """Play once, pause, speeds, a scrub bar and a caption per phase. draw: the JS of a function
@@ -788,10 +857,13 @@ class Page:
         self._phase_check()
         if twice := self.asks_twice():
             raise SystemExit('; '.join(twice))
-        parts = [p for p in ('PERF', 'SIZES', 'COSTS', 'MIXER') if p in self.parts]
+        parts = [p for p in ('WEBAPP', 'PERF', 'SIZES', 'COSTS', 'MIXER') if p in self.parts]
         css = '\n'.join(['@@APP_CSS@@'] * bool(self.app_css) + ['@@KIT_CSS@@'] + [f'@@{p}_CSS@@' for p in parts] + self.css_)
         page_js = ''.join(f'\n<script>\n(() => {{\n{j}\n}})();\n</script>' for j in self.js_ + self.late_)
         body = self._lineup() if self.lineup else self.root.render()
+        if self.store_ is not None:  # no </script> inside: every < goes as \u003c
+            body += ('\n<script type="application/json" id="mock-store">'
+                     + json.dumps(self.store_).replace('<', '\\u003c') + '</script>')
         top = '' if hosted else '<meta charset="utf-8">\n'
         return (f'{top}<title>{esc(self.title)}</title>\n'
                 + ('' if hosted else '<meta name="claude:viewport-fit-sides" content="cover">\n')

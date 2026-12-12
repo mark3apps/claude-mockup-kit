@@ -1,0 +1,107 @@
+<meta charset="utf-8">
+<title>Reveal Flow Mock-ups</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="mock-round" content="1">
+<style>
+@@APP_CSS@@
+@@KIT_CSS@@
+@@WEBAPP_CSS@@
+.stage .kfill { position: absolute; inset: 0; }
+.stage .app { position: absolute; inset: 0; display: grid; grid-template-columns: 340px 1fr; background: var(--wa-bg); color: var(--wa-fg); font: var(--wa-font); }
+.stage .side { border-right: 1px solid var(--wa-line); padding: 18px; display: grid; align-content: start; gap: 10px; }
+.stage .side h3, .stage .main h3 { margin: 0; font-size: 12px; letter-spacing: .12em; color: var(--wa-dim); }
+.stage .queue { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.stage .qcard { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--wa-line); border-radius: var(--wa-radius); background: var(--wa-raise); }
+.stage .qcard b { flex: 1; font-weight: 600; }
+.stage .qcard.shown { border-color: var(--wa-accent); }
+.stage .ibtn { width: 30px; height: 30px; border: 0; border-radius: 6px; background: none; color: var(--wa-dim); font-size: 18px; cursor: pointer; }
+.stage .ibtn:hover { background: var(--wa-hover); color: var(--wa-fg); }
+.stage .btn { padding: 9px 14px; border-radius: 6px; border: 1px solid var(--wa-line); background: var(--wa-raise); color: var(--wa-fg); font: inherit; font-weight: 600; cursor: pointer; }
+.stage .btn.primary { background: var(--wa-accent); border-color: var(--wa-accent); color: var(--wa-accent-fg); }
+.stage .main { padding: 24px; display: grid; align-content: start; gap: 14px; }
+.stage .drop { height: 150px; display: grid; place-items: center; border: 2px dashed var(--wa-line); border-radius: 12px; color: var(--wa-dim); }
+.stage .drop.has { border-style: solid; border-color: var(--wa-accent); color: var(--wa-fg); }
+.stage .tv { position: absolute; inset: 0; background: radial-gradient(70% 70% at 50% 40%, #1d2433, #07090e); color: #f4f1e8; font-family: Georgia, serif; }
+.stage .tv .card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 900px; padding: 48px 56px; background: #f1e7cf; color: #2a2116; border-radius: 10px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+.stage .tv .card h1 { margin: 0 0 16px; font-size: 54px; }
+.stage .tv .card p, .stage .tv .banner p { margin: 0; font-size: 30px; line-height: 1.4; }
+.stage .tv .banner { position: absolute; left: 0; right: 0; bottom: 0; padding: 36px 80px; background: linear-gradient(transparent, rgba(0,0,0,.85) 30%); }
+.stage .tv .banner h1 { margin: 0 0 8px; font-size: 44px; }
+.stage .tv .idle { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; opacity: .4; }
+.stage .ph { position: absolute; inset: 0; background: var(--wa-bg); color: var(--wa-fg); font: var(--wa-font); padding: 54px 16px 16px; display: grid; align-content: start; gap: 10px; }
+.stage .ph h2 { margin: 0 0 4px; font-size: 22px; }
+.stage .jrow { padding: 14px; border-radius: 12px; background: var(--wa-raise); border: 1px solid var(--wa-line); cursor: pointer; }
+.stage .muted { color: var(--wa-dim); }
+</style>
+
+<div class="page"><h1>REVEAL FLOW MOCK-UPS<small>ROUND 1 · 2 LOOKS · PLAY IT: EVERY BUTTON ON EVERY SURFACE WORKS</small></h1><p class="lede">EDIT: one paragraph on what changes and what stays. Here: the host prepares cards in the desk app and reveals them, by the ⋯ menu or by dragging one onto ON SCREEN; the big screen shows it in the picked look, and the phone keeps it in its journal. Drag the queue to reorder it, and press NEW CARD to type one. SHOW CLICKABLE outlines everything that works.</p><div class="controls sticky"><div class="ctl"><span>BIG SCREEN LOOK</span><div data-pick="look" class="seg"><button data-v="A" data-say="look A">A · Centre card</button><button data-v="B" data-say="look B">B · Lower banner</button></div></div><div class="ctl"><span>REVEAL</span><div class="seg"><button data-pick="confirm" aria-pressed="false" data-say-on="ask before revealing" data-say-off="reveal at once" class="tog">Ask before revealing</button></div></div></div><div data-steps="step" class="ksteps"><span>STEP</span><button type="button" data-step-prev aria-label="Back a step" class="kbtn">‹</button><button type="button" data-step="1">1 · Before</button><button type="button" data-step="2">2 · First reveal</button><button type="button" data-step="3">3 · Later</button><button type="button" data-step-next aria-label="Next step" class="kbtn">›</button></div><div class="ksurfaces"><div class="ksurfbar"></div><div class="ksurfrow"><div style="--sw:1440" class="ksurf"><div class="ksurfname">HOST APP</div><div class="stagebox"><div data-size="1440x900" data-surface="host" class="stage ksurfstage"><div data-view="host" class="kfill"></div></div></div></div><div style="--sw:390" class="ksurf"><div class="ksurfname">PHONE · SAM</div><div class="stagebox"><div data-size="390x844" data-surface="phone" class="stage ksurfstage kphonesurf"><div data-view="phone" class="kfill"></div></div></div></div></div></div><div class="ksurfaces"><div class="ksurfbar"></div><div class="ksurfrow"><div style="--sw:1920" class="ksurf"><div class="ksurfname">BIG SCREEN</div><div class="stagebox"><div data-size="1920x1080" data-surface="screen" class="stage ksurfstage"><div data-view="screen" class="kfill"></div></div></div></div></div></div><div class="below"><div class="notes"><div data-item="A" data-asks="more context" data-when="look=A" class="note"><h3>CENTRE CARD</h3><ul><li>The card fills the middle of the big screen, then fades after a few seconds.</li></ul></div><div data-item="B" data-asks="more context" data-when="look=B" class="note"><h3>LOWER BANNER</h3><ul><li>A banner along the bottom; the scene behind it stays in view.</li></ul></div><div data-item="Q" data-asks="more clarify" class="note"><h3>QUEUE BY DRAG</h3><ul><li>Cards wait in the host&#x27;s queue in the order they will be revealed; drag to reorder.</li></ul><div class="pickrow"><div data-pick="q" data-verdict class="seg"></div></div></div><section data-item="ALL" data-name="General notes" data-asks="" data-general class="kgeneral"><h3>GENERAL NOTES</h3><p>Anything about the page as a whole: an overall note, or &quot;none of these&quot; if nothing here is right.</p></section></div><div class="picks"><h3>YOUR PICKS</h3><pre data-format="REVEAL: {look}; {confirm}; {items}"></pre><div class="row"><button data-copy class="kbtn gold">COPY</button><span class="ok"></span></div></div></div></div>
+<script type="application/json" id="mock-store">{"cards": [{"id": "c1", "title": "The map is a forgery", "text": "The ink is fresh; the seal was lifted from another letter."}, {"id": "c2", "title": "The bridge is out", "text": "Washed away in last week's storm. The ford is a day north."}, {"id": "c3", "title": "Someone is following you", "text": "A grey cloak, three streets back, since the market."}], "shown": null, "journal": [], "draftTitle": "", "draftText": ""}</script>
+
+<script>
+@@KIT_JS@@
+</script>
+<script>
+@@WEBAPP_JS@@
+</script>
+<script>
+(() => {
+const { h, put, view, menu, dialog, notice, flash, sortable, drag } = Mock;
+const card = id => Mock.store.cards.find(c => c.id === id);
+function reveal(id) {
+  const go = () => {
+    put(s => ({ shown: id, journal: s.journal.includes(id) ? s.journal : [...s.journal, id] }));
+    notice('host', `Revealed: ${card(id).title}`, { tone: 'good' });
+    notice('phone', 'New in your journal', { detail: card(id).title });
+    flash('.stage[data-surface="screen"] .card, .stage[data-surface="screen"] .banner');
+  };
+  if (!Mock.state.confirm) return go();
+  dialog({ at: 'host', title: 'Reveal this card?', sub: card(id).title, body: 'Everyone sees it on the big screen and in their journal.',
+    actions: [{ label: 'Cancel' }, { label: 'Reveal', primary: true, onClick: go }] });
+}
+function editCard(id) {
+  const c = id ? card(id) : { title: '', text: '' };
+  // bind: the field reads and writes the store as it is typed in (every view redraws; the caret stays).
+  put({ draftTitle: c.title, draftText: c.text });
+  const body = [h('label', 'Title', h('input', { bind: 'draftTitle' })),
+    h('label', 'What the players learn', h('textarea', { rows: 4, bind: 'draftText' }))];
+  dialog({ at: 'host', title: id ? 'Edit card' : 'New card', body, actions: [{ label: 'Cancel' }, { label: 'Save', primary: true, onClick: () => {
+    const d = { title: Mock.store.draftTitle, text: Mock.store.draftText };
+    if (!d.title.trim()) { notice('host', 'A card needs a title', { tone: 'warn' }); return false; }
+    put(s => ({ cards: id ? s.cards.map(x => x.id === id ? { ...x, ...d } : x) : [...s.cards, { id: 'c' + Date.now(), ...d }] }));
+  } }] });
+}
+
+view('host', s => {
+  const list = h('ul.queue', s.cards.map(c => h('li.qcard', { data: { id: c.id }, class: s.shown === c.id ? 'shown' : null },
+    h('b', c.title),
+    h('button.ibtn', { 'aria-label': 'More', onclick: (e, b) => menu(b, [
+      { label: 'Reveal', icon: '👁', onSelect: () => reveal(c.id) },
+      { label: 'Edit', icon: '✎', onSelect: () => editCard(c.id) },
+      { separator: true },
+      { label: 'Delete', icon: '🗑', danger: true, onSelect: () => put(t => ({ cards: t.cards.filter(x => x.id !== c.id) })) },
+    ], { align: 'end' }) }, '⋯'))));
+  sortable(list, { onReorder: ids => put(t => ({ cards: ids.map(i => t.cards.find(x => x.id === i)) })) });
+  const zone = h('div.drop', { class: s.shown ? 'has' : null }, s.shown ? `ON SCREEN: ${card(s.shown)?.title || ''}` : 'DRAG A CARD HERE TO REVEAL IT');
+  list.querySelectorAll('.qcard').forEach(li => drag(li, { to: [zone], onDrop: () => reveal(li.dataset.id) }));
+  return h('div.app',
+    h('div.side', h('h3', 'REVEAL QUEUE'), list, h('button.btn.primary', { onclick: () => editCard(null) }, 'New card')),
+    h('div.main', h('h3', 'ON SCREEN'), zone,
+      s.shown ? h('button.btn', { onclick: () => put({ shown: null }) }, 'Clear the screen') : null));
+});
+
+view('screen', (s, picks) => {
+  const c = s.shown && card(s.shown);
+  if (!c) return h('div.tv', h('div.idle', 'The scene'));
+  return h('div.tv', h(picks.look === 'B' ? 'div.banner' : 'div.card', h('h1', c.title), h('p', c.text)));
+});
+
+view('phone', s => h('div.ph', h('h2', 'Journal'),
+  s.journal.length ? s.journal.map(id => card(id)).filter(Boolean).map(c => h('div.jrow', {
+    onclick: () => dialog({ at: 'phone', title: c.title, body: c.text, actions: [{ label: 'Done', primary: true }] }),
+  }, h('b', c.title))) : h('p.muted', 'Nothing yet. What the host reveals lands here.')));
+
+// Each step of the flow puts its own state (EDIT).
+const STEPS = { 1: { shown: null, journal: [] }, 2: { shown: 'c1', journal: ['c1'] }, 3: { shown: null, journal: ['c1', 'c2'] } };
+Mock.on((s, key) => { if (key === 'step') { Mock.closeAll(); put(STEPS[s.step]); } });
+})();
+</script>

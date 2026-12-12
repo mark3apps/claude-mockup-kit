@@ -2,7 +2,8 @@
 // at desktop and phone width. Fails on a script error, an unlabelled item, a copy box
 // without COPY, a page that breaks when its scripts run again (a republish into an open
 // window), a page that scrolls sideways, or a word on the stage that cannot be read in any pick
-// (Mock.overlaps: off the stage, no plate, over a marked thing, the HUD or another word).
+// (Mock.overlaps: off the stage, no plate, over a marked thing, the HUD or another word). A web app page also
+// shoots each step, fails on a view that draws nothing, and presses everything clickable on its surfaces.
 //
 //   node $KIT/shot.js PAGE.built.html OUTDIR [--wait MS]
 //   node $KIT/shot.js --hosted FRAME.html OUTDIR      the page as the board frames it (below)
@@ -290,6 +291,30 @@ async function hosted(frameDoc, out, settle) {
       await check(`${pk.key}=${v}`);
     }
     await p.evaluate(([k, v]) => Mock.set(k, v), [pk.key, start[pk.key]]);
+  }
+  // A web app page (README: Web app pages) is played: every view draws something, each step is shot, and pressing
+  // everything on its surfaces that does something (menus, dialogs, rows) throws nothing.
+  const app = await p.evaluate(() => ({ views: [...document.querySelectorAll('[data-view]')].map(v => v.dataset.view),
+    empty: [...document.querySelectorAll('[data-view]')].filter(v => !v.childNodes.length).map(v => v.dataset.view),
+    steps: [...document.querySelectorAll('.ksteps[data-steps]')].map(b => [b.dataset.steps, [...b.querySelectorAll('button[data-step]')].map(x => x.dataset.step)]) }));
+  if (app.empty.length) errs.push(`views that draw nothing: ${app.empty.join(' ')} (Mock.view(name, fn) for each stage.view(name))`);
+  for (const [key, vals] of app.steps) {
+    for (const v of vals) {
+      await p.click(`.ksteps[data-steps="${key}"] button[data-step="${v}"]`);
+      await p.waitForTimeout(settle);
+      await stage(`${key}-${v}`);
+    }
+    await p.click(`.ksteps[data-steps="${key}"] button[data-step="${vals[0]}"]`);
+  }
+  if (app.views.length) {
+    const hot = await p.evaluate(() => [...document.querySelectorAll('.stage .khot')].filter(e => e.getClientRects().length).length);
+    for (let i = 0; i < Math.min(hot, 40); i++) {
+      const el = (await p.$$('.stage .khot')).filter(Boolean)[i];
+      if (!el || !(await el.isVisible())) continue;
+      await el.click({ timeout: 2000 }).catch(() => {});
+      await p.waitForTimeout(60);
+      await p.evaluate(() => Mock.closeAll && Mock.closeAll());
+    }
   }
   await p.waitForTimeout(settle);
   await p.screenshot({ path: path.join(out, 'page.png'), fullPage: true });

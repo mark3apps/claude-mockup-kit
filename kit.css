@@ -23,9 +23,10 @@ body { background: var(--k-page); color: var(--k-ink); font: 14px/1.5 var(--k-ui
 /* A picture a page sizes width: 100% grew as tall as the page is wide: a square one was 2,300 px tall on a 2,400 px
    hosted page (r255). Zero specificity, so a page's own max-height wins; the stage and insets draw at their own size. */
 :where(.page img, .page video):where(:not(.stage *, .inset *)) { max-height: var(--k-maxh); object-fit: contain; }
-.page h1 { margin: 0; font: 700 22px/1.2 var(--k-ui); letter-spacing: 4px; color: #fff; text-wrap: balance; }
-.page h1 small { display: block; margin-top: 6px; font: 600 11px var(--k-data); letter-spacing: 2px; color: var(--k-dim); }
-.page h2 { margin: 6px 0 0; font: 600 13px var(--k-data); letter-spacing: 2.5px; color: var(--k-gold); text-wrap: balance; }
+/* The page's headings, never a mock's inside a stage: the app's own CSS styles those. */
+.page h1:not(.stage *) { margin: 0; font: 700 22px/1.2 var(--k-ui); letter-spacing: 4px; color: #fff; text-wrap: balance; }
+.page h1:not(.stage *) small { display: block; margin-top: 6px; font: 600 11px var(--k-data); letter-spacing: 2px; color: var(--k-dim); }
+.page h2:not(.stage *) { margin: 6px 0 0; font: 600 13px var(--k-data); letter-spacing: 2.5px; color: var(--k-gold); text-wrap: balance; }
 .lede { margin: 0; max-width: 82ch; color: #d5cdf0; }
 kbd { font: 600 11px var(--k-data); border: 1px solid var(--k-line2); border-radius: 3px; padding: 0 5px; color: var(--k-ink); }
 .ic { font-family: "Font Awesome 7 Pro"; font-style: normal; font-weight: 400; line-height: 1; }
@@ -272,7 +273,7 @@ button.rchip { cursor: pointer; }
   .controls { gap: 10px 16px; padding: 10px 12px; }
   .controls.sticky { position: static; box-shadow: none; }
   .page { gap: 14px; }
-  .page h1 { font-size: 19px; letter-spacing: 3px; }
+  .page h1:not(.stage *) { font-size: 19px; letter-spacing: 3px; }
   .lede { font-size: 14px; }
   .stagebar { font-size: 9.5px; letter-spacing: 1.5px; }
   .page textarea, .page input[type="text"], .page input:not([type]), .page input[type="number"] { font-size: 16px; }
@@ -321,7 +322,7 @@ html.khosted .kask.sent { color: var(--k-green); border-color: var(--k-green); }
 @media (prefers-reduced-motion: reduce) { .ninp.live { animation: none; } }
 @media (max-width: 700px) {
   html.khosted .page { padding: 14px 12px 32px; gap: 12px; }
-  html.khosted .page h1 { font-size: 18px; letter-spacing: 3px; }
+  html.khosted .page h1:not(.stage *) { font-size: 18px; letter-spacing: 3px; }
   html.khosted .pitch .body { padding: 10px 12px 12px; gap: 9px; }
   html.khosted .pitch .art { padding: 6px; } html.khosted .pitch .art svg { height: 84px; }
   html.khosted .pickrow .seg[data-verdict] { flex: 1 1 100%; } html.khosted .pickrow .seg[data-verdict] button { flex: 1; padding: 12px 0; font-size: 14px; }

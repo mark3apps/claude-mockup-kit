@@ -28,6 +28,7 @@ pages=(
   "template template.py $OUT/template-assets"
   "ideas ideas.py $OUT/ideas-assets"
   "polish polish.py $OUT/polish-assets"
+  "webapp webapp.py $KIT"
   "costs costs.py $KIT"
   "perf perf.py $KIT/examples/perf"
   "sizes sizes.py $KIT/examples/sizes"
@@ -53,7 +54,7 @@ for row in "${pages[@]}"; do
 done
 
 # The .html starters are generated from the .py ones (python3 template.py --out template.html, ...).
-for s in template perf sizes costs ideas polish; do
+for s in template perf sizes costs ideas polish webapp; do
   if ! (python3 "$s.py" --out "$OUT/$s.fresh.html" >/dev/null && cmp -s "$OUT/$s.fresh.html" "$s.html"); then
     echo "FAIL  $s.html is not what $s.py writes: python3 $s.py --out $s.html"; fail=1
   fi
