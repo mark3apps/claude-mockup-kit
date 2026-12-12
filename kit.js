@@ -459,8 +459,8 @@
         const prev = box.previousElementSibling;
         const bar = prev && prev.classList.contains('stagebar') ? prev : null;
         const top = topOf(bar || box);
-        // An idea's screen sits in its card, never pinned on its own.
-        if (box.closest('.kidea, .kitoday')) return;
+        // An idea's screen sits in its card, never pinned on its own; nor does a surface beside others in its row.
+        if (box.closest('.kidea, .kitoday, .ksurfaces')) return;
         if (top && !box.parentElement.closest('.stagebox') && !stages.some(s => s.top === top)) stages.push({ box, bar, top, at: sibs.indexOf(top) });
       });
       phoneMoved = [];

@@ -141,6 +141,36 @@ class Builder(unittest.TestCase):
         h = p.render()
         self.assertLess(h.index('window.draw = t'), h.index("Mock.player('#pl'"))
 
+    def test_web_app_pieces_load_with_surfaces_and_store(self):
+        self.assertNotIn('@@WEBAPP_JS@@', self.page().render())  # a page without them never loads them
+        p = Page('App', app_css=False)
+        host, phone = p.surfaces(('host', 'desktop', 'HOST APP'), ('phone', 'phone', 'PHONE'))
+        host.view('host', cls='kfill')
+        p.store({'note': '</script><b>'})
+        p.steps('step', [(1, 'One'), (2, 'Two')])
+        p.picks()
+        h = p.render()
+        for x in ('@@WEBAPP_CSS@@', '@@WEBAPP_JS@@', 'data-surface="host"', 'data-size="1440x900"', 'data-size="390x844"',
+                  'kphonesurf', 'data-view="host"', 'data-steps="step"', 'data-step="2"', '--sw:390'):
+            self.assertIn(x, h)
+        self.assertEqual(h.count('kphonesurf'), 1)
+        # The store's JSON cannot close its script early, and the kit's own script comes before the web app's.
+        self.assertIn('\\u003c/script>\\u003cb>', h)
+        self.assertLess(h.index('@@KIT_JS@@'), h.index('@@WEBAPP_JS@@'))
+        self.assertEqual(h.count('<script type="application/json" id="mock-store">'), 1)
+        text, _ = p.bundle(self.dir / 'h')
+        self.assertIn('@@WEBAPP_JS@@', text)  # the board fills it, like the kit's other parts
+        self.assertNotIn('@@WEBAPP_JS@@', hosted.frame(text))
+
+    def test_surface_size_is_a_preset_or_wxh(self):
+        p = Page('App')
+        row = p.surfaces()
+        self.assertIn('1920x1080', row.surface('tv', 'tv').render())
+        self.assertIn('kphonesurf', row.surface('pad', '600x900').render())
+        self.assertNotIn('kphonesurf', row.surface('wide', '600x900', phone=False).render())
+        with self.assertRaises(SystemExit):
+            row.surface('bad', 'huge')
+
     def test_standalone_source_has_the_kit_and_copy(self):
         h = self.page().render()
         for x in ('<meta charset="utf-8">', '@@KIT_CSS@@', '@@KIT_JS@@', '@@APP_CSS@@', 'data-copy'):

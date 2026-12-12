@@ -6,7 +6,8 @@ real app, and has clickable options and toggles. It shows every still on the sam
 every item gets a pick row and a note line, every page a GENERAL NOTES box for an overall note or
 "none of these", and the board sends the picks and notes back to the thread (Hosted pages). Labels on the page must match the words the picks use, so a sent pick maps
 straight onto the build. The kit also has starters for pages with no stage: a size lineup, a cost chart and a perf
-comparison.
+comparison; and one for a web app, whose surfaces (a desk app, a big screen, a phone) sit side by side and are played, not
+looked at (Web app pages).
 
 Pages are built with `pagekit.py`: one function per component, so a page is a short Python script
 (`make.py`) and never hand-written HTML. The drawn mock inside a stage is the one place a page writes
@@ -66,9 +67,11 @@ and logical forms included, so the stage keeps its own size), keeps `@keyframes`
 | `sizes.py` + `sizes.css` + `sizes.js` | The starter page for a size lineup: every item at true world scale, resizable, the changes sent as picks (see Size lineups) |
 | `mixer.css` + `mixer.js` | The sound mixer component, loaded by `mixer()` (see Sound mixer) |
 | `costs.py` + `costs.css` + `costs.js` | The starter page for a cost chart: prices as bars split by resource and part, every number editable on the chart (see Cost charts) |
+| `webapp.py` | The starter page for a web app: three surfaces side by side, a store their views draw from, a menu, dialogs, typing, drag to reorder and drop, notices and steps, all played; needs no captures (see Web app pages) |
+| `webapp.js` + `webapp.css` | The web app pieces, loaded by `surfaces()`, `store()`, `view()`, `steps()` and `webapp()` (see Web app pages) |
 | `ideas.py` | The starter page for a prototype's Ideas round: six idea cards, each a quick animation drawn in code (see Two phases) |
 | `polish.py` | The starter page for a prototype's Polish round: the POLISH bar and the KEPT FROM IDEAS box over a stage of the game's renders (see Two phases) |
-| `template.html`, `perf.html`, `sizes.html`, `costs.html`, `ideas.html`, `polish.html` | What each starter writes (`python3 template.py --out template.html`); `check.sh` fails when one is stale |
+| `template.html`, `perf.html`, `sizes.html`, `costs.html`, `ideas.html`, `polish.html`, `webapp.html` | What each starter writes (`python3 template.py --out template.html`); `check.sh` fails when one is stale |
 | `hosted.py` | Stdlib only: `frame(content, base)` turns hosted content into the document a board frames |
 | `kit.css` | The page around the stage (pickers, notes, copy box, compare slider, stills, pitch cards) |
 | `kit.js` | Reads the markup and runs the pickers, `data-when`, the copy box and the stage fit. Exposes `window.Mock` |
@@ -132,6 +135,10 @@ Build from these before writing anything new. Markup and script details are unde
 | Phase | `Page(phase='ideas' \| 'polish')` | `meta[name="mock-phase"]`, `.kphase.ideas` / `.kphase.polish` | A prototype's round says its phase: in `meta()`, `page.json`, the upload and the `ready` message. A Polish page opens with the filled POLISH bar; see Two phases |
 | Idea group | `ideas(words)`, `group(label, question, why, cols, screen, size, view)`, `today(one, draw, ui, screen, size, view)` | `.kideas > .kphase.ideas + nav.kiqs + section.kigroup#kq-Q1` (`h3 > b.kq`, `p.why`, `.kigrid`), `article.kitoday` | The IDEAS bar, links to each question, then one group per question: its label and question, what decides it, and its ideas `cols` across (one column under 760 px), a dashed TODAY tile first. `screen` is a still of today's screen the group's ideas sit on, `view` "x,y,w,h" the part of it shown at 1:1 |
 | Idea card | `idea(label, name, one, draw, asks, ui, screen, size, view)` | `article.kidea[data-item]` (`canvas.kidraw[data-draw]` or `.stagebox > .stage.kistage > .kview` with `img.bg`, `.kui`, `canvas.kidraw[data-field]`; `.body`), `Mock.ideas({name: (c, t, w, h, ui) => ...})` | One idea in the current group: a canvas drawn every frame on a 300 × 150 field, or the real screen (a still of today under `ui` markup from the app's own classes) with the draw function animating over it at the screen's size and moving the markup through `ui`; a gold label and name, one line, Yes / Maybe / No and Clarify |
+| Surfaces | `surfaces((name, size, label), ...)` or `surfaces().surface(name, size, label, sub, phone, weight)` | `.ksurfaces > .ksurfrow > .ksurf` (`--sw`) + `.stage[data-surface]` (`.kphonesurf`) | A web app's views side by side at one scale, each a stage at its real size (`desktop` 1440 × 900, `laptop`, `tv` 1920 × 1080, `tablet`, `phone` 390 × 844, or "WxH"), one under another on a narrow page, with SHOW CLICKABLE; see Web app pages |
+| Store and views | `store(data)`, `stage.view(name, cls)` | `script#mock-store`, `[data-view]`, `Mock.store`, `Mock.put(patch)`, `Mock.view(name, (store, picks) => node)`, `Mock.h(sel, props, ...kids)` | The app's own state apart from the picks; each view draws a surface from it and draws again after every `put()` and pick, so a press on one surface shows on all; `bind:` fields keep their caret |
+| App widgets | (script) `webapp()` | `Mock.menu(anchor, items)`, `Mock.dialog({ title, body, actions, at })`, `Mock.notice(at, text, { tone })`, `Mock.flash(target)`, `Mock.sortable(list, { onReorder })`, `Mock.drag(node, { to, onDrop })`, `Mock.closeAll()` | A menu by its trigger, a modal, the app's own toast, a glow where a change landed, drag to reorder and drag onto a target, inside the surface and at its scale; on a phone surface menus and dialogs are bottom sheets. Escape and a press outside close them |
+| Steps | `steps(key, [(value, words)], label)` | `.ksteps[data-steps] > button[data-step]`, `data-when="step=2"` | The moments of a flow one at a time, with back and next; not a pick, so it never reaches the send |
 | Kept box | `kept(kept, dropped, notes, rounds)` | `.kkept` (`h4`, `ul > li`, `li.gone > s`, `button.kback[data-back="ideas"]`) | Under the POLISH bar on every Polish round: the ideas kept with their labels, the dropped ones struck through, the reviewer's notes and Back to Ideas |
 
 ### Picks above are the answer
@@ -154,7 +161,7 @@ this table and to a starter or an example, and run `./check.sh`.
    project's own capture tool; its repo says how. Capture the scene without the element being
    replaced where the tool can hide it, and a HUD-on and HUD-off pair for a world effect (World
    effects).
-2. **Write the page.** Copy `$KIT/template.py` (or `perf.py`, `sizes.py`, `costs.py`, `ideas.py`, `polish.py` for a prototype's round) next to the
+2. **Write the page.** Copy `$KIT/template.py` (or `webapp.py` for a web app, `perf.py`, `sizes.py`, `costs.py`, `ideas.py`, `polish.py` for a prototype's round) next to the
    captures as `make.py` and build the page from its calls; `python3 make.py` writes `page.html`.
    Draw the mock-ups in `stage.mock()` from the app's own classes (from the project's add-on), so
    they look like the app without extra CSS, and add only the rules that are new with `p.css()`.
@@ -216,7 +223,7 @@ it beside its own send bar, and the board sends the picks and notes back to the 
   `https://board.example:8443`), which may differ from the API's: a project sets it in its threads'
   environment or its page command. With neither, publish gives no link rather than guess one.
 - The `html` is the page with every placeholder filled except the kit's own (`@@KIT_CSS@@`,
-  `@@KIT_JS@@` and the perf, sizes, costs and mixer parts), and pictures as relative `files/<name>`. No
+  `@@KIT_JS@@` and the web app, perf, sizes, costs and mixer parts), and pictures as relative `files/<name>`. No
   pictures inlined, so no 16 MB limit; the page itself stays under 2 MB.
 - The board serves the kit from this repo's main: The round is in `<meta name="mock-round">`. `hosted.frame(content, base)` fills those
   placeholders, adds `<meta name="mock-host" content="board">` and a `<base>` where `files/` is
@@ -244,6 +251,47 @@ it beside its own send bar, and the board sends the picks and notes back to the 
 
 `node $KIT/shot.js --hosted FRAME.html OUT/` frames a page this way over a local server that closes
 when it ends, sends each of these, and fails when one does not go through.
+
+## Web app pages
+
+For an app that runs in a browser, on several screens at once (a desk app, a big screen or TV, the phones in
+the room), start from `webapp.py`. Its mock-ups are played, not looked at: every control the proposal adds
+or changes clicks, opens, takes typing or drags, and what one surface does shows on the others.
+
+- **Surfaces.** `host, tv = p.surfaces(('host', 'desktop', 'DM APP'), ('tv', 'tv', 'TV'))` puts each view at
+  its real size, side by side at one scale (a row's surfaces share its width by their widths; `weight=`
+  changes a share). Put a phone beside one desktop surface, or give the phones a row of their own: three
+  surfaces in one row leave a phone too small to read. A surface narrower than 700 px is a phone: its menus
+  and dialogs open as bottom sheets. Draw on a surface as on any stage (`bg`, `mock`, `word`).
+- **State.** `p.store({...})` is the app's state at the start, apart from the picks. Each surface draws
+  itself in `Mock.view('host', (store, picks, node) => ...)` over a `stage.view('host', cls='kfill')` box,
+  and draws again after every `Mock.put(patch)` (or `put(s => patch)`) and every pick. So a press puts, and
+  every surface follows; nothing is copied by hand between surfaces. A view returns its nodes, or draws into
+  `node` and returns nothing.
+- **DOM.** Build with `Mock.h('button.btn.primary#go', { onclick: (e, el) => ..., data: { id }, style }, 'Go')`:
+  strings are text, never markup, so data can't inject HTML. `bind: 'title'` ties a field to
+  `store.title` as it is typed in (checkboxes and radios too), and a redraw keeps its focus and caret. An
+  element with `onclick` is marked clickable (`Mock.hot(node)` marks another), and SHOW CLICKABLE outlines
+  them all for the reviewer.
+- **Widgets.** Call them from a click: `Mock.menu(button, [{ label, icon, hint, danger, disabled, onSelect },
+  { separator: true }, { header: 'Group' }], { align: 'end' })` (a second press closes it; arrow keys move);
+  `Mock.dialog({ title, sub, body, actions: [{ label, primary, danger, onClick(close) }], width, at })`
+  (`onClick` returning false keeps it open; `at` is a surface name or a node on it, default the surface last
+  pressed); `Mock.notice('phone', 'New in your journal', { tone: 'good', detail })`; `Mock.flash(selector)`
+  after a put, to show where it landed; `Mock.sortable(list, { item: '[data-id]', onReorder: ids => put(...) })`
+  (Alt+arrows by keyboard); `Mock.drag(node, { to: [zone], onDrop: (target, node) => ... })`. They draw in a
+  layer inside the surface, so a redraw never closes them. Call `sortable` and `drag` on the nodes a view
+  returns, each time it draws.
+- **Look.** Widgets take their colours from `--wa-*` variables on `.stage` (`--wa-bg`, `--wa-raise`,
+  `--wa-fg`, `--wa-accent`, `--wa-line`, `--wa-radius`, `--wa-font`...). A project's add-on points them at
+  its app's own tokens (`.stage { --wa-accent: var(--accent) }`), and the views use the app's own classes.
+- **Steps.** `p.steps('step', [('1', '1 · Before'), ('2', '2 · Revealed')])` walks a flow a moment at a
+  time: `when='step=2'` shows a thing at that step, and `Mock.on((s, key) => key === 'step' && put(...))`
+  sets the store for it. It is not a pick and never reaches the send.
+- The picks stay what the reviewer answers: put each direction on a choice up top (`look A`, `look B`) and
+  let the views read `picks.look`; the played state is not sent.
+- `shot.js` shoots each step, fails on a view that draws nothing, and presses everything clickable on the
+  surfaces, failing on any error.
 
 ## Two phases
 
@@ -577,7 +625,7 @@ same way. `examples/perf/` is filled with made-up logs.
 ## Placeholders (`build.py`)
 
 `@@KIT_CSS@@` `@@KIT_JS@@`, `@@PERF_CSS@@` `@@PERF_JS@@`, `@@SIZES_CSS@@` `@@SIZES_JS@@`,
-`@@COSTS_CSS@@` `@@COSTS_JS@@`, `@@MIXER_CSS@@` `@@MIXER_JS@@`, `@@APP_CSS@@` (see Project add-ons), any placeholder an add-on
+`@@COSTS_CSS@@` `@@COSTS_JS@@`, `@@MIXER_CSS@@` `@@MIXER_JS@@`, `@@WEBAPP_CSS@@` `@@WEBAPP_JS@@`, `@@APP_CSS@@` (see Project add-ons), any placeholder an add-on
 defines, `@@IMG:path|w=960|q=84|crop=x,y,w,h|png|webp@@`, `@@SND:path@@` (a sound clip as a data: URI;
 hosted, a file), `@@VID:path@@` (a video, the same way), and `@@FILE:path@@` (a text file inlined, its own placeholders filled). Paths resolve from the page's folder, or from `--assets DIR`. A
 placeholder left unfilled fails the build. For custom picture work, such as a composite, run

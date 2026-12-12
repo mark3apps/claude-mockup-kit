@@ -5,7 +5,7 @@ board serving pages imports it from its copy of this repo.
     doc = frame(content, base='/p/CARD/SLUG/r3/')   # base: where the page's files/ folder is served
 
 pagekit's hosted content (Page.bundle, Page.publish) is the page with every placeholder filled except
-the kit's own (@@KIT_CSS@@, @@KIT_JS@@ and the perf, sizes, costs and mixer parts), and its pictures as
+the kit's own (@@KIT_CSS@@, @@KIT_JS@@ and the web app, perf, sizes, costs and mixer parts), and its pictures as
 relative `files/<name>`. frame() puts this kit in those places, marks the page hosted
 (`<meta name="mock-host" content="board">`, which turns on kit.js's hosted mode) and sets the base.
 
@@ -17,7 +17,8 @@ import sys
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
-PARTS = {'KIT_CSS': 'kit.css', 'KIT_JS': 'kit.js', 'PERF_CSS': 'perf.css', 'PERF_JS': 'perf.js',
+PARTS = {'KIT_CSS': 'kit.css', 'KIT_JS': 'kit.js', 'WEBAPP_CSS': 'webapp.css', 'WEBAPP_JS': 'webapp.js',
+         'PERF_CSS': 'perf.css', 'PERF_JS': 'perf.js',
          'SIZES_CSS': 'sizes.css', 'SIZES_JS': 'sizes.js', 'COSTS_CSS': 'costs.css', 'COSTS_JS': 'costs.js',
          'MIXER_CSS': 'mixer.css', 'MIXER_JS': 'mixer.js'}
 MARK = re.compile(r'@@(' + '|'.join(PARTS) + r')@@')

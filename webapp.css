@@ -1,0 +1,122 @@
+/* Web app pieces (webapp.js; README: Web app pages): surfaces side by side, steps, and the menus, dialogs, notices,
+   drags and glows a played mock-up opens inside a surface. Their look comes from the --wa-* variables, set on
+   .stage so a project's add-on can point them at its app's own tokens (.stage { --wa-accent: var(--accent) }). */
+.stage {
+  --wa-bg: #171b24; --wa-raise: #1f2430; --wa-hover: #2a3040; --wa-fg: #e7eaf0; --wa-dim: #9aa3b4; --wa-line: #303848;
+  --wa-accent: #7aa2ff; --wa-accent-fg: #0b1020; --wa-danger: #ff6b6b; --wa-good: #4fd18b; --wa-warn: #f2b950;
+  --wa-radius: 8px; --wa-font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; --wa-shadow: 0 14px 36px rgba(0, 0, 0, .55);
+  --wa-shade: rgba(4, 6, 12, .55); --wa-flash: #ffd34d;
+}
+/* Fields in a played mock-up take typing and selection (the stage itself is not selectable). */
+.stage :is(input, textarea, [contenteditable]) { user-select: text; -webkit-user-select: text; }
+
+/* ---- surfaces: each app view at its real size, side by side at one scale (pagekit's surfaces()) */
+.ksurfaces { display: grid; gap: 10px; }
+.ksurfbar:empty { display: none; }
+.ksurfbar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: flex-end; }
+.ksurfrow { display: flex; gap: 14px; align-items: flex-start; }
+.ksurf { flex: var(--sw, 1440) 1 0; min-width: 0; display: grid; gap: 6px; }
+.ksurfname { font: 700 11px var(--k-data); letter-spacing: 2.5px; color: var(--k-gold); }
+.ksurfname small { margin-left: 8px; font-weight: 500; letter-spacing: 1px; color: var(--k-dim); }
+.ksurf .stagebar { font-size: 9px; letter-spacing: 1.5px; }
+.ksurf .stagebox:has(.kphonesurf) { border-radius: 22px; box-shadow: 0 0 0 3px #2a2f3a, 0 0 0 4px var(--k-line); }
+@media (max-width: 860px) { .ksurfrow { flex-direction: column; align-items: stretch; } .ksurf { flex: none; } }
+
+/* ---- steps: one moment of a flow at a time, with back and next (not a pick) */
+.ksteps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 12px; background: var(--k-panel); border: 1px solid var(--k-line); border-radius: 8px; }
+.ksteps > span { font: 600 10px var(--k-data); letter-spacing: 2px; color: var(--k-dim); margin-right: 6px; }
+.ksteps button[data-step] { font: 600 12px var(--k-ui); color: var(--k-ink); cursor: pointer; background: var(--k-panel2); border: 1px solid var(--k-line2); border-radius: 5px; padding: 6px 11px; }
+.ksteps button[data-step][aria-pressed="true"] { color: #e8f2ff; border-color: var(--k-cyan); background: rgba(62, 224, 255, .12); box-shadow: inset 0 -2px 0 var(--k-cyan); }
+.ksteps .kbtn:disabled { opacity: .35; cursor: default; }
+
+/* ---- SHOW CLICKABLE */
+.khintbtn[aria-pressed="true"] { color: #1a1300; background: var(--k-gold); border-color: var(--k-gold); }
+body.khints .stage :is(.khot, button, a[href], input, select, textarea, [data-set], [data-toast], [data-replay]):not(:disabled) {
+  outline: 2px dashed var(--wa-flash) !important; outline-offset: 2px;
+}
+
+/* ---- the layer menus, dialogs and notices draw in */
+.stage .klayer { position: absolute; inset: 0; z-index: 8000; pointer-events: none; font: var(--wa-font); color: var(--wa-fg); }
+.stage .klayer > * { pointer-events: auto; }
+.stage .kshade { position: absolute; inset: 0; background: var(--wa-shade); animation: kwaFade .15s ease both; }
+
+.stage .kmenu {
+  position: absolute; min-width: 200px; max-width: 360px; padding: 6px; display: grid; gap: 1px;
+  background: var(--wa-raise); border: 1px solid var(--wa-line); border-radius: var(--wa-radius); box-shadow: var(--wa-shadow);
+  animation: kwaPop .12s ease-out both;
+}
+.stage .kmitem {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 0; border-radius: calc(var(--wa-radius) - 3px);
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.stage .kmitem:hover, .stage .kmitem:focus-visible { background: var(--wa-hover); outline: none; }
+.stage .kmitem:disabled { opacity: .4; cursor: default; }
+.stage .kmitem.danger { color: var(--wa-danger); }
+.stage .kmicon { width: 18px; text-align: center; opacity: .85; }
+.stage .kmlabel { flex: 1; }
+.stage .kmhint { color: var(--wa-dim); font-size: .85em; }
+.stage .kmsep { height: 1px; margin: 4px 6px; background: var(--wa-line); }
+.stage .kmhead, .stage .kmtitle { padding: 6px 12px 4px; font-size: .78em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--wa-dim); }
+
+.stage .kdialog {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: calc(100% - 48px); max-height: calc(100% - 48px);
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden;
+  background: var(--wa-bg); border: 1px solid var(--wa-line); border-radius: calc(var(--wa-radius) + 4px); box-shadow: var(--wa-shadow);
+  animation: kwaFade .15s ease both;
+}
+.stage .kdhead { position: relative; padding: 18px 52px 6px 22px; }
+.stage .kdtitle { font-size: 1.2em; font-weight: 700; }
+.stage .kdsub { margin-top: 2px; color: var(--wa-dim); font-size: .9em; }
+.stage .kdx { position: absolute; right: 12px; top: 12px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--wa-dim); font: 400 22px/1 system-ui; cursor: pointer; }
+.stage .kdx:hover { background: var(--wa-hover); color: var(--wa-fg); }
+.stage .kdbody { padding: 10px 22px 16px; overflow: auto; }
+.stage .kdacts { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 22px 18px; }
+.stage .kdbtn { padding: 8px 16px; border-radius: calc(var(--wa-radius) - 2px); border: 1px solid var(--wa-line); background: var(--wa-raise); color: var(--wa-fg); font: inherit; font-weight: 600; cursor: pointer; }
+.stage .kdbtn:hover { background: var(--wa-hover); }
+.stage .kdbtn.primary { background: var(--wa-accent); border-color: var(--wa-accent); color: var(--wa-accent-fg); }
+.stage .kdbtn.danger { background: var(--wa-danger); border-color: var(--wa-danger); color: #fff; }
+.stage .kdbody :is(input, textarea, select) {
+  width: 100%; padding: 8px 10px; border-radius: calc(var(--wa-radius) - 2px); border: 1px solid var(--wa-line);
+  background: var(--wa-raise); color: var(--wa-fg); font: inherit;
+}
+.stage .kdbody label { display: grid; gap: 4px; margin-bottom: 10px; color: var(--wa-dim); font-size: .9em; }
+
+/* A phone surface's menu and dialog: a bottom sheet. */
+.stage .ksheet {
+  position: absolute; left: 0; right: 0; bottom: 0; top: auto; transform: none; width: auto !important; max-width: none; max-height: 80%;
+  border-radius: 18px 18px 0 0; padding-bottom: 18px; animation: kwaUp .2s ease-out both;
+}
+.stage .ksheet.kmenu { padding: 8px 10px 22px; }
+.stage .ksheet .kmitem { padding: 14px 14px; font-size: 1.05em; }
+.stage .ksheet .kmcancel { justify-content: center; margin-top: 6px; background: var(--wa-hover); font-weight: 600; }
+.stage .ksheet::before { content: ""; display: block; width: 40px; height: 4px; margin: 8px auto 4px; border-radius: 2px; background: var(--wa-line); }
+
+.stage .knotices { position: absolute; right: 20px; top: 20px; display: grid; gap: 8px; justify-items: end; pointer-events: none; }
+.stage.kphonesurf .knotices { left: 12px; right: 12px; top: 54px; justify-items: stretch; }
+.stage .knotice {
+  min-width: 240px; max-width: 380px; padding: 10px 14px; border-radius: var(--wa-radius); border-left: 4px solid var(--wa-accent);
+  background: var(--wa-raise); box-shadow: var(--wa-shadow); animation: kwaSlide .2s ease-out both; transition: opacity .3s, transform .3s;
+}
+.stage.kphonesurf .knotice { max-width: none; min-width: 0; }
+.stage .knotice.good { border-left-color: var(--wa-good); }
+.stage .knotice.warn { border-left-color: var(--wa-warn); }
+.stage .knotice.bad { border-left-color: var(--wa-danger); }
+.stage .knotice.out { opacity: 0; transform: translateY(-6px); }
+.stage .kntext { font-weight: 600; }
+.stage .kndetail { margin-top: 2px; color: var(--wa-dim); font-size: .9em; }
+
+.stage .kflash { animation: kwaFlash 1.2s ease-out; }
+.stage .ksort { cursor: grab; }
+.stage .ksort:focus-visible { outline: 2px solid var(--wa-accent); outline-offset: 1px; }
+.stage .kdragging { opacity: .55; cursor: grabbing; }
+.stage .kdraggable { cursor: grab; touch-action: none; }
+.stage .kghost { position: absolute; z-index: 1; opacity: .85; pointer-events: none; transform: rotate(-2deg); box-shadow: var(--wa-shadow); }
+.stage .kdropover { outline: 2px solid var(--wa-accent) !important; outline-offset: 2px; background-color: color-mix(in srgb, var(--wa-accent) 12%, transparent); }
+.stage .kviewerr { padding: 8px 10px; background: #5a1010; color: #ffd6d6; font: 600 12px var(--k-data); }
+
+@keyframes kwaFade { from { opacity: 0; } }
+@keyframes kwaPop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+@keyframes kwaUp { from { transform: translateY(100%); } }
+@keyframes kwaSlide { from { opacity: 0; transform: translateX(12px); } }
+@keyframes kwaFlash { 0% { box-shadow: 0 0 0 0 var(--wa-flash); } 25% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--wa-flash) 55%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
+@media (prefers-reduced-motion: reduce) { .stage .klayer *, .stage .kflash { animation: none !important; } }

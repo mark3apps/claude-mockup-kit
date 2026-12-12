@@ -8,6 +8,7 @@ Placeholders in PAGE.html (see README.md):
     @@SIZES_CSS@@ @@SIZES_JS@@          the size lineup page (sizes.py)
     @@COSTS_CSS@@ @@COSTS_JS@@          cost charts (costs.py, or any page with a .costchart)
     @@MIXER_CSS@@ @@MIXER_JS@@          the sound mixer (pagekit's mixer())
+    @@WEBAPP_CSS@@ @@WEBAPP_JS@@        web app pieces (pagekit's surfaces(), store(), view(), steps(), webapp())
     @@APP_CSS@@ / @@APP_CSS:REGEX@@     the app's own CSS on the stage, from the project's add-on
                                         (standin.css when no add-on gives one)
     @@IMG:path|w=960|q=84|crop=x,y,w,h|png|webp@@  a picture as a data: URI (JPEG unless png or webp;
@@ -143,7 +144,7 @@ def load_addons(paths):
     return table
 
 
-KIT_PARTS = ('KIT_CSS', 'KIT_JS', 'PERF_CSS', 'PERF_JS', 'SIZES_CSS', 'SIZES_JS', 'COSTS_CSS', 'COSTS_JS', 'MIXER_CSS', 'MIXER_JS')
+KIT_PARTS = ('KIT_CSS', 'KIT_JS', 'WEBAPP_CSS', 'WEBAPP_JS', 'PERF_CSS', 'PERF_JS', 'SIZES_CSS', 'SIZES_JS', 'COSTS_CSS', 'COSTS_JS', 'MIXER_CSS', 'MIXER_JS')
 
 
 def kit_part(name):
