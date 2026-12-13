@@ -215,6 +215,10 @@ IDEAS_MIN = 4  # an Ideas round has at least this many ideas (r380)
 IDEAS_WORDS = ('Quick animations on today\'s screen, not the final look. Each question shows one idea at a time: '
                'switch between them above the view, and leave on the ones to go with (Keep today for none).')
 POLISH_WORDS = 'Rendered by the real game. Moving this round forward hands it off to build.'
+# A prototype's questions each move on their own (r1021, replacing the two phases): the board's words for each state.
+QSTATES = {'ideation': 'Ideation', 'polishing': 'Polishing', 'finalized': 'Finalized', 'closed': 'Closed'}
+QIDEAS_MIN = 3  # the board refuses an ideation question with fewer options (r1021 contract)
+QPOLISH_MAX = 2  # a polishing question is narrowed to one or two answers (r1021 contract)
 
 
 class Page:
@@ -228,11 +232,13 @@ class Page:
             raise SystemExit(f'phase {phase!r}: ideas, polish or None')
         self.phase = phase
         self.ideas_, self.kept_, self.groups_ = None, None, []
+        self.qs_, self.q_, self.qdone = [], None, False
+        self.sub = sub
         self.title, self.round_n, self.assets = title, round, Path(assets)
         self.css_, self.js_, self.late_, self.head_, self.parts, self.app_css = [], [], [], [], [], app_css
         self.lineup = None
         self.root = el('div', cls='page', style=f'max-width:{width}px' if width else None)
-        self.root.add(el('h1', heading or title.upper(), *([el('small', sub)] if sub else [])))
+        self.h1 = self.root.add(el('h1', heading or title.upper(), *([el('small', sub)] if sub else [])))
         if phase == 'polish':
             self.root.add(el('div', el('b', 'POLISH'), el('span', POLISH_WORDS), cls='kphase polish'))
         self.at = [self.root]
@@ -514,7 +520,8 @@ class Page:
     def ideas(self, words=IDEAS_WORDS):
         """The Ideas box: the IDEAS bar, then one group() per question. group() makes it when the page has not."""
         if self.phase != 'ideas':
-            raise SystemExit('ideas() is for an Ideas page: Page(..., phase="ideas")')
+            raise SystemExit('ideas() is for an Ideas page: Page(..., phase="ideas"); a page with questions puts its '
+                             'ideas in an ideation question (question(id, title, "ideation"))')
         if self.ideas_ is not None:
             raise SystemExit('an Ideas page has one ideas box')
         self.ideas_ = self.add(el('div', el('div', el('b', 'IDEAS'), el('span', words),
@@ -550,6 +557,12 @@ class Page:
         return g['grid']
 
     def _group(self, what):
+        if self.q_ is not None:
+            if self.q_['state'] != 'ideation':
+                raise SystemExit(f'{what} goes in an ideation question: {self.q_["id"]} is {self.q_["state"]}')
+            return self.q_
+        if self.qs_:
+            raise SystemExit(f'{what} goes in an ideation question: call it right after question(id, title, "ideation")')
         if self.phase != 'ideas':
             raise SystemExit(f'{what} is for an Ideas page: Page(..., phase="ideas")')
         if not self.groups_:
@@ -579,10 +592,14 @@ class Page:
         if g['ideas'] or g.get('today'):
             raise SystemExit(f'today() comes first in group {g["label"]}, once')
         g['today'] = True
-        g['switch'].add(el('div', el('button', el('span', 'TODAY', cls='ktag'), 'What it does now', cls='kishow',
-                                     type='button', data_show='today', aria_pressed='false'),
-                           el('button', el('i'), 'Keep today', cls='kion kikeep', type='button', aria_pressed='false',
-                              title='None of these: keep what it does now'), cls='kichip ktoday'))
+        show = el('button', el('span', 'TODAY', cls='ktag'), 'What it does now', cls='kishow', type='button',
+                  data_show='today', aria_pressed='false')
+        if 'id' in g:  # a question's TODAY is there to compare against: shown, never picked
+            g['switch'].add(el('div', show, cls='kichip ktoday'))
+        else:
+            g['switch'].add(el('div', show, el('button', el('i'), 'Keep today', cls='kion kikeep', type='button',
+                                               aria_pressed='false', title='None of these: keep what it does now'),
+                               cls='kichip ktoday'))
         body = el('div', el('h3', el('span', 'TODAY', cls='ktag'), 'What the game does now'), el('p', one, cls='one'),
                   cls='body')
         return g['grid'].add(el('article', self._screen(g, draw, ui, screen, size, view, 'today'), body, cls='kitoday',
@@ -598,6 +615,16 @@ class Page:
         g = self._group('idea()')
         if label in dict(self.items_):
             raise SystemExit(f'idea {label}: an item already has that label')
+        if 'id' in g:  # an ideation question: its chip ends in POLISH or drop, set by pressing the chip it shows
+            g['switch'].add(el('div', el('button', el('b', label, cls='ilabel'), name, el('span', 'drop', cls='kqtag'),
+                                         cls='kishow', type='button', data_show=label, data_qpick=label,
+                                         aria_pressed='false', aria_label=f'{label} {name}'), cls='kichip kqopt'))
+            g['answers'].append((label, name))
+            self.items_.append((label, name))
+            g['ideas'] += 1
+            body = el('div', el('h3', name), el('p', one, cls='one'), cls='body')
+            return g['grid'].add(el('article', self._screen(g, draw, ui, screen, size, view, f'{label} {name}'), body,
+                                    cls='kidea', data_item=label, data_asks=asks, data_show=label))
         # Its pick is on (Yes) or off (No, once another idea of its question is on or Keep today is): the switch in
         # the row above the view sets it, so the seg itself stays hidden.
         seg = _verdict_seg(label.lower(), ('Yes', 'No'))
@@ -611,6 +638,177 @@ class Page:
         g['ideas'] += 1
         return g['grid'].add(el('article', self._screen(g, draw, ui, screen, size, view, f'{label} {name}'), body,
                                 cls='kidea', data_item=label, data_asks=asks, data_show=label))
+
+    # ---- questions (README: Questions)
+    def question(self, id, title, state, why=None, answers=(), picked=None, choices=(), art=None, screen=None,
+                 size='1440x900', view=None):
+        """One question the prototype settles, in its state on the card (r1021): the thread never moves a state
+        itself, it builds each question as the board holds it. id is Q1, Q2... as the card numbers them; title is
+        what Mark decides.
+        - 'ideation': its options are the today() and idea() calls after it (TODAY first, then at least three
+          ideas); each chip ends in POLISH or drop. why says what decides it.
+        - 'polishing': answers, the one or two (id, name) Mark narrowed it to; choices, the finer choices beside the
+          preview, each (id, title, [(option id, name)], picked option id or None for the first); the preview() calls
+          after it give the picture for each combination. why says what to look for.
+        - 'finalized': one line with the answer: answers (at least the one picked), picked [its id], art a small
+          picture of it, choices as above with the picks he made.
+        - 'closed': one struck line, why the reason it was closed.
+        screen, size and view are an ideation question's still of today, as group() takes them."""
+        if self.phase:
+            raise SystemExit('a page with questions has no phase: drop phase= (README: Questions)')
+        if self.groups_:
+            raise SystemExit('a page has either Ideas groups (phase="ideas") or questions, not both')
+        if not re.fullmatch(r'Q[1-9][0-9]{0,2}', str(id)):
+            raise SystemExit(f'question {id!r}: Q and its number on the card (Q1, Q2...)')
+        if state not in QSTATES:
+            raise SystemExit(f'question {id} state {state!r}: {", ".join(QSTATES)}')
+        if any(q['id'] == id for q in self.qs_) or id in dict(self.items_):
+            raise SystemExit(f'two questions or items labelled {id}')
+        answers = [tuple(a) for a in answers]
+        ids = [a for a, _ in answers]
+        if len(set(ids)) != len(ids):
+            raise SystemExit(f'question {id}: two answers with one id')
+        chs = []
+        for c in choices:
+            cid, ctitle, opts, *pk = c
+            opts = [tuple(o) for o in opts]
+            if not opts:
+                raise SystemExit(f'question {id} choice {cid}: no options')
+            pk = pk[0] if pk and pk[0] is not None else opts[0][0]
+            if pk not in [o for o, _ in opts]:
+                raise SystemExit(f'question {id} choice {cid}: {pk!r} is not one of its options')
+            chs.append({'id': cid, 'title': ctitle, 'options': opts, 'picked': pk})
+        if len({c['id'] for c in chs}) != len(chs) or any(c['id'] == 'answer' for c in chs):
+            raise SystemExit(f'question {id}: choice ids are unique and never "answer"')
+        q = {'id': id, 'title': title, 'state': state, 'answers': answers, 'picked': [], 'choices': chs,
+             'ideas': 0, 'previews': 0, 'screen': screen, 'size': size, 'view': view, 'host': self.here}
+        word = QSTATES[state]
+        mark = lambda: el('i', cls=f'qg q-{state}')
+        self.q_ = None
+        if state in ('finalized', 'closed'):
+            if state == 'closed' and (picked is not None or chs):
+                raise SystemExit(f'question {id} is closed: it has no pick and no finer choices')
+            if state == 'closed' and not why:
+                raise SystemExit(f'question {id} is closed: why= says why, as the card holds it')
+            if state == 'finalized':
+                picked = list(picked) if picked else ids[:1] if len(ids) == 1 else []
+                if len(picked) != 1 or picked[0] not in ids:
+                    raise SystemExit(f'question {id} is finalized: picked=[its answer], one of answers')
+                q['picked'] = picked
+                name = dict(answers)[picked[0]]
+                more = ''.join(f' · {c["title"].lower()} {dict(c["options"])[c["picked"]]}' for c in chs)
+                ans = el('span', el('b', picked[0]), name + more, cls='ans')
+            else:
+                ans = el('span', f'{word}: {why}', cls='ans')
+            q['el'] = self.add(el('div', mark(), el('b', id, cls='kq'), el('span', title, cls='t'),
+                                  img(art, alt='', w=256) if art and state == 'finalized' else None, ans,
+                                  el('button', 'Reopen', cls='qlink', type='button', data_qact='reopen'),
+                                  cls=f'kqb qline q-{state}', id=f'kq-{id}', data_q=id, data_qstate=state,
+                                  data_qpicked=' '.join(q['picked'])))
+            self.qs_.append(q)
+            return q['el']
+        head = el('div', el('span', mark(), word, cls=f'qst q-{state}'), el('span', cls='qmeta'), cls='qhd')
+        sec = self.add(el('section', head, el('h3', el('b', id, cls='kq'), title), cls=f'kqb q-{state}', id=f'kq-{id}',
+                          data_q=id, data_qstate=state, data_item=id, data_name=title, data_asks=''))
+        if why:
+            sec.add(el('p', why, cls='why'))
+        q['el'], q['meta'] = sec, head.kids[1]
+        if state == 'ideation':
+            if answers or picked or chs:
+                raise SystemExit(f'question {id} is in ideation: its options are the idea() calls after it, nothing is '
+                                 'picked yet and finer choices wait for polishing')
+            q['switch'] = sec.add(el('div', cls='kiswitch', role='group', aria_label=f'{id}: the options'))
+            sec.add(el('p', cls='kqcount'))
+            q['grid'] = sec.add(el('div', cls='kigrid'))
+        else:
+            if not 1 <= len(answers) <= QPOLISH_MAX:
+                raise SystemExit(f'question {id} is polishing: answers are the one or two it was narrowed to')
+            q['picked'] = ids
+            box = el('div', el('span', 'ANSWER'), el('div', *[
+                el('button', el('b', a), n, type='button', data_qo=a, aria_pressed=str(i == 0).lower())
+                for i, (a, n) in enumerate(answers)], cls='seg kqseg', data_qc='answer'), cls='kqch')
+            rows = [el('div', el('span', c['title']), el('div', *[
+                el('button', n, type='button', data_qo=o, aria_pressed=str(o == c['picked']).lower())
+                for o, n in c['options']], cls='seg kqseg', data_qc=c['id'], data_qtitle=c['title']), cls='kqch')
+                for c in chs]
+            q['view'] = el('div', cls='kqprevs')
+            sec.add(el('div', el('div', q['view'], el('p', cls='kqshow'), cls='kqview'),
+                       el('div', box, *rows, cls='kqchs'), cls='kqside'))
+        self.items_.append((id, title))
+        self.qs_.append(q)
+        self.q_ = q
+        return sec
+
+    def preview(self, shot=None, answer=None, when=None, ui=None, draw=None, screen=None, size='1440x900', view=None,
+                cap=None):
+        """One picture of the polishing question above it: the real look of answer (its id) with the finer choices
+        in when ({choice id: option id}); either left out means any. The preview shows the picture made for what is
+        lit, else the one closest to it. shot is a render or capture; or real UI as an idea draws it: ui markup from
+        the app's own classes over the still screen, draw animating it. cap is the line over the words under it
+        (REAL GAME RENDER, REAL UI)."""
+        q = self.q_
+        if q is None or q['state'] != 'polishing':
+            raise SystemExit('preview() goes in a polishing question: call it right after question(id, title, "polishing")')
+        if answer is not None and answer not in [a for a, _ in q['answers']]:
+            raise SystemExit(f'preview of {q["id"]}: {answer!r} is not one of its answers')
+        cond = [f'answer={answer}'] if answer else []
+        for k, v in (when or {}).items():
+            c = next((c for c in q['choices'] if c['id'] == k), None)
+            if c is None or v not in [o for o, _ in c['options']]:
+                raise SystemExit(f'preview of {q["id"]}: {k}={v} is not one of its finer choices')
+            cond.append(f'{k}={v}')
+        if shot:
+            node, cap = img(shot, alt=f'{q["id"]} {" ".join(cond)}'), cap or 'REAL GAME RENDER'
+        elif ui or draw:
+            node, cap = self._screen(q, draw or '', ui, screen, size, view, q['id']), cap or 'REAL UI'
+        else:
+            raise SystemExit(f'preview of {q["id"]}: a shot, or ui markup over a screen')
+        q['previews'] += 1
+        return q['view'].add(el('div', node, el('span', cap, cls='real'), cls='kqprev', data_qwhen=' '.join(cond)))
+
+    def _questions(self):
+        """Once, before the page is drawn: the state chips over the first question, Add a question after the last,
+        the counts each question shows and the h1's line."""
+        if not self.qs_ or self.qdone:
+            return
+        for q in self.qs_:
+            if q['state'] == 'ideation' and q['ideas'] < QIDEAS_MIN:
+                raise SystemExit(f'question {q["id"]} is in ideation with {q["ideas"]} ideas: give it {QIDEAS_MIN} to 5')
+            if q['state'] == 'polishing' and not q['previews']:
+                raise SystemExit(f'question {q["id"]} is polishing with no preview(): show each answer in the real look')
+        self.qdone = True
+        for q in self.qs_:
+            if q['state'] == 'ideation':
+                q['meta'].add(f'{q["ideas"]} quick options')
+            elif q['state'] == 'polishing':
+                n = len(q['answers'])
+                q['meta'].add(f'narrowed to {n}, in the real look' if n > 1 else 'one answer, in the real look')
+        first, last = self.qs_[0], self.qs_[-1]
+        chips = el('nav', *[el('a', el('i', cls=f'qg q-{q["state"]}'), el('b', q['id']), ' ', QSTATES[q['state']],
+                                href=f'#kq-{q["id"]}', data_qgo=q['id'], cls=f'q-{q["state"]}') for q in self.qs_],
+                   cls='kqchips', aria_label='The questions')
+        h = first['host']
+        h.kids.insert(h.kids.index(first['el']), chips)
+        h = last['host']
+        h.kids.insert(h.kids.index(last['el']) + 1, el(
+            'div', el('input', type='text', data_qadd=True, placeholder='Something else this prototype should settle?',
+                      aria_label='A question to add'),
+            el('button', 'Add a question', cls='kbtn', type='button', data_qact='add'), el('span', cls='ok'),
+            cls='kqadd'))
+        if self.sub is None:
+            n = lambda *s: sum(q['state'] in s for q in self.qs_)
+            o, f = n('ideation', 'polishing'), n('finalized')
+            line = (f'ROUND {self.round_n} · ' if self.round_n is not None else '') + \
+                f'{o} QUESTION{"S" * (o != 1)} OPEN · {f} {QSTATES["finalized"].upper()}'
+            self.h1.add(el('small', line))
+
+    def questions(self):
+        """The questions as page.json and the upload carry them (r1021 contract): id, title, state, answers,
+        picked and choices, each as the card stores it."""
+        return [{'id': q['id'], 'title': q['title'], 'state': q['state'],
+                 'answers': [{'id': a, 'name': n} for a, n in q['answers']], 'picked': list(q['picked']),
+                 'choices': [{'id': c['id'], 'title': c['title'], 'options': [{'id': o, 'name': n} for o, n in c['options']],
+                              'picked': c['picked']} for c in q['choices']]} for q in self.qs_]
 
     def kept(self, kept, dropped=(), notes='', rounds=None):
         """The KEPT FROM IDEAS box under the POLISH bar, on every Polish round: kept and dropped are
@@ -825,6 +1023,7 @@ class Page:
 
     def items(self):
         """[(label, name)] of every item, in page order, the general-notes box (ALL) among them."""
+        self._questions()
         self._place_general()
         return list(self.items_)
 
@@ -880,6 +1079,7 @@ class Page:
     # ---- output
     def render(self, hosted=False):
         """The page source with placeholders. hosted=True leaves out the head a framing board writes."""
+        self._questions()
         self._place_general()
         self._phase_check()
         if twice := self.asks_twice():
@@ -950,11 +1150,14 @@ class Page:
         return text, files
 
     def meta(self, ask='', by=''):
+        self._questions()
         self._place_general()
         m = {'title': self.title, 'round': self.round_n,
              'items': [{'label': lab, 'name': n} for lab, n in self.items_], 'ask': ask, 'by': by}
         if self.phase:
             m['phase'] = self.phase
+        if self.qs_:
+            m['questions'] = self.questions()
         return m
 
     def publish(self, slug, ask, card=None, by=None, board=None, token=None, addons=()):
@@ -974,6 +1177,7 @@ class Page:
             raise SystemExit(f'slug {slug!r}: lower-case letters, digits and dashes')
         if self.round_n is None:
             raise SystemExit('publish needs Page(round=N)')
+        self._questions()
         self._place_general()
         bad = [lab for lab, _ in self.items_ if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]{0,11}', lab)]
         if bad or not 1 <= len(self.items_) <= 40:
