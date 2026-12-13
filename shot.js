@@ -191,6 +191,15 @@ async function hosted(frameDoc, out, settle) {
         await p.keyboard.press('Meta+d'); await p.waitForTimeout(150);
         const mic = await last('mic');
         if (!mic || mic.item !== first) errs.push(`Cmd-D in ${first}'s note did not ask the shell to dictate into it`);
+        // Held, the key's repeats post nothing more, and letting go of Cmd posts one `up` (a held dictation's end).
+        const mics = () => p.evaluate(() => window.got.filter(m => m.type === 'mic').length);
+        const n0 = await mics();
+        await p.keyboard.down('Meta'); await p.keyboard.down('d'); await p.keyboard.down('d'); await p.keyboard.down('d');
+        await p.waitForTimeout(150);
+        if (await mics() !== n0 + 1) errs.push(`Cmd-D held posted ${await mics() - n0} mic presses, not one`);
+        await p.keyboard.up('Meta'); await p.keyboard.up('d'); await p.waitForTimeout(150);
+        const up = await last('mic');
+        if (await mics() !== n0 + 2 || !up || !up.up || !up.key) errs.push('letting go of a held Cmd-D did not post one mic up');
       } else if (ta) errs.push(`${first}'s note line is not on show`);
       // Every page has the general-notes box (Mark 11-29): its words reach the shell as that item's note.
       const gen = await f.$('[data-general][data-item] [data-note]');
