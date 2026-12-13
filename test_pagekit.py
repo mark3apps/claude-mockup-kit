@@ -462,6 +462,74 @@ class Builder(unittest.TestCase):
         self.assertEqual(p.meta()['phase'], 'ideas')
         self.assertNotIn('phase', self.page().meta())  # absent means today's behaviour
 
+    def questions(self):
+        p = Page('Thruster Look', round=3, assets=self.dir, app_css=False)
+        p.question('Q1', 'Where is the readout?', 'finalized', answers=[('A1', 'Corner'), ('A2', 'Strip')], picked=['A2'],
+                   art='shot.png', choices=[('len', 'LENGTH', [('1', 'short'), ('2', 'long')], '2')])
+        p.question('Q2', 'Does the flame read?', 'polishing', answers=[('B1', 'Stretch'), ('B2', 'Stream')],
+                   choices=[('core', 'CORE', [('white', 'white'), ('blue', 'blue')])])
+        p.preview('shot.png', answer='B1')
+        p.preview('shot.png', answer='B2', when={'core': 'blue'})
+        p.question('Q3', 'How does a turn show?', 'ideation', why='At a glance.')
+        p.today('Straight back.', draw='t')
+        for k in ('C1', 'C2', 'C3'):
+            p.idea(k, f'Idea {k}', 'One line.', draw='d')
+        p.question('Q4', 'Does it light the hull?', 'closed', why='The lighting build covers it.')
+        return p
+
+    def test_questions_page_draws_each_state_in_order(self):
+        h = self.questions().render()
+        self.assertNotIn('mock-phase', h)
+        self.assertIn('ROUND 3 · 2 QUESTIONS OPEN · 1 FINALIZED', h)
+        order = [h.index(s) for s in ('class="kqchips"', 'id="kq-Q1"', 'id="kq-Q2"', 'id="kq-Q3"', 'id="kq-Q4"', 'class="kqadd"', 'data-general')]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('Strip · length long', h)  # a finalized line: the answer with its finer picks, and Reopen
+        self.assertEqual(h.count('data-qact="reopen"'), 2)
+        self.assertIn('Closed: The lighting build covers it.', h)
+        self.assertIn('data-qwhen="answer=B2 core=blue"', h)
+        self.assertIn('data-qc="core"', h)
+        self.assertIn('aria-pressed="false" class="kishow"><span class="ktag">TODAY</span>What it does now</button></div>', h)  # shown, never picked
+        self.assertNotIn('kikeep', h)
+        self.assertIn('data-qpick="C1"', h)
+        self.assertIn('3 quick options', h)
+
+    def test_questions_in_meta_and_page_json(self):
+        out = self.dir / 'hosted'
+        p = self.questions()
+        p.bundle(out)
+        qs = json.loads((out / 'page.json').read_text())['questions']
+        self.assertEqual([(q['id'], q['state']) for q in qs], [('Q1', 'finalized'), ('Q2', 'polishing'), ('Q3', 'ideation'), ('Q4', 'closed')])
+        self.assertEqual(qs[0]['picked'], ['A2'])
+        self.assertEqual(qs[0]['choices'], [{'id': 'len', 'title': 'LENGTH', 'options': [{'id': '1', 'name': 'short'}, {'id': '2', 'name': 'long'}], 'picked': '2'}])
+        self.assertEqual(qs[1]['picked'], ['B1', 'B2'])  # a polishing question's picked is what it was narrowed to
+        self.assertEqual(qs[2]['answers'], [{'id': k, 'name': f'Idea {k}'} for k in ('C1', 'C2', 'C3')])
+        self.assertEqual(qs[2]['picked'], [])
+        self.assertEqual([lab for lab, _ in p.items()], ['Q2', 'Q3', 'C1', 'C2', 'C3', 'ALL'])  # open questions take notes
+        self.assertNotIn('questions', self.page().meta())
+
+    def test_questions_refuse_what_the_card_would(self):
+        def page():
+            return Page('X', round=1, assets=self.dir, app_css=False)
+        cases = [
+            (lambda p: p.question('3', 'T', 'ideation'), 'Q and its number'),
+            (lambda p: p.question('Q1', 'T', 'sketch'), 'ideation, polishing'),
+            (lambda p: p.question('Q1', 'T', 'closed'), 'why='),
+            (lambda p: p.question('Q1', 'T', 'finalized', answers=[('A1', 'a'), ('A2', 'b')]), 'picked='),
+            (lambda p: p.question('Q1', 'T', 'polishing', answers=[('A1', 'a'), ('A2', 'b'), ('A3', 'c')]), 'one or two'),
+            (lambda p: p.question('Q1', 'T', 'ideation', choices=[('c', 'C', [('x', 'x')])]), 'finer choices wait'),
+            (lambda p: (p.question('Q1', 'T', 'closed', why='w'), p.question('Q1', 'U', 'closed', why='w')), 'two questions'),
+            (lambda p: (p.question('Q1', 'T', 'closed', why='w'), p.idea('A1', 'a', 'one', draw='d')), 'ideation question'),
+            (lambda p: (p.question('Q1', 'T', 'polishing', answers=[('A1', 'a')]), p.preview('shot.png', answer='Z9')), 'not one of its answers'),
+            (lambda p: (p.question('Q1', 'T', 'polishing', answers=[('A1', 'a')]), p.render()), 'no preview()'),
+            (lambda p: (p.question('Q1', 'T', 'ideation'), p.idea('A1', 'a', 'one', draw='d'), p.render()), 'give it 3'),
+        ]
+        for fn, words in cases:
+            with self.assertRaises(SystemExit, msg=words) as e:
+                fn(page())
+            self.assertIn(words, str(e.exception))
+        with self.assertRaises(SystemExit):
+            Page('X', phase='ideas').question('Q1', 'T', 'closed', why='w')
+
     def test_lineup_page_parts(self):
         (self.dir / 'sprites.json').write_text(json.dumps({'items': [{'id': 'D1', 'name': 'Dart', 'use': 'scout'}]}))
         p = Page('Sizes', round=1, assets=self.dir, app_css=False)

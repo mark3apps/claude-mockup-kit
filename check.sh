@@ -23,11 +23,17 @@ python3 -c "from PIL import Image; [Image.new('RGB', (500, 280), (10, 12, 30)).s
 mkdir -p "$OUT/ideas-assets/shots"
 python3 -c "from PIL import Image; Image.new('RGB', (1440, 900), (10, 12, 30)).save('$OUT/ideas-assets/shots/today.png')"
 
+# The questions starter needs its finalized answer's picture and a render per polishing combination: stand-ins
+# of different shades, so a shot shows the preview following the lit answer.
+mkdir -p "$OUT/questions-assets/shots"
+python3 -c "from PIL import Image; Image.new('RGB', (500, 280), (40, 60, 90)).save('$OUT/questions-assets/shots/a2.png'); [Image.new('RGB', (960, 540), (10 + 20 * i, 12, 30 + 25 * i)).save(f'$OUT/questions-assets/shots/{k}.png') for i, k in enumerate(('b1-1', 'b1-2', 'b2-1', 'b2-2'))]"
+
 # name, make script, the folder its pictures and files are read from
 pages=(
   "template template.py $OUT/template-assets"
   "ideas ideas.py $OUT/ideas-assets"
   "polish polish.py $OUT/polish-assets"
+  "questions questions.py $OUT/questions-assets"
   "webapp webapp.py $KIT"
   "costs costs.py $KIT"
   "perf perf.py $KIT/examples/perf"
@@ -54,7 +60,7 @@ for row in "${pages[@]}"; do
 done
 
 # The .html starters are generated from the .py ones (python3 template.py --out template.html, ...).
-for s in template perf sizes costs ideas polish webapp; do
+for s in template perf sizes costs ideas polish questions webapp; do
   if ! (python3 "$s.py" --out "$OUT/$s.fresh.html" >/dev/null && cmp -s "$OUT/$s.fresh.html" "$s.html"); then
     echo "FAIL  $s.html is not what $s.py writes: python3 $s.py --out $s.html"; fail=1
   fi
