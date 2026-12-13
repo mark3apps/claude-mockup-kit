@@ -212,8 +212,8 @@ class Surfaces(El):
 
 PHASES = ('ideas', 'polish')
 IDEAS_MIN = 4  # an Ideas round has at least this many ideas (r380)
-IDEAS_WORDS = ('Quick animations on today\'s screen, not the final look, grouped by the question each answers. Say yes, '
-               'maybe or no to each, and note what is missing or wrong in how it works.')
+IDEAS_WORDS = ('Quick animations on today\'s screen, not the final look. Each question shows one idea at a time: '
+               'switch between them above the view, and leave on the ones to go with (Keep today for none).')
 POLISH_WORDS = 'Rendered by the real game. Moving this round forward hands it off to build.'
 
 
@@ -517,23 +517,36 @@ class Page:
             raise SystemExit('ideas() is for an Ideas page: Page(..., phase="ideas")')
         if self.ideas_ is not None:
             raise SystemExit('an Ideas page has one ideas box')
-        self.ideas_ = self.add(el('div', el('div', el('b', 'IDEAS'), el('span', words), cls='kphase ideas'), cls='kideas'))
+        self.ideas_ = self.add(el('div', el('div', el('b', 'IDEAS'), el('span', words),
+                                             el('button', 'SIDE BY SIDE', cls='kbtn kilayout', type='button',
+                                                aria_pressed='false', title='Every idea at once, in a grid'),
+                                             cls='kphase ideas'), cls='kideas'))
         return self.ideas_
 
     def group(self, label, question, why=None, cols=2, screen=None, size='1440x900', view=None):
-        """One question the round decides, with its ideas side by side under it (r444: one big grid of every idea
-        could not be read). label is short (Q1), question is what Mark decides, why what decides it. screen: a still
-        of today's real screen that this group's ideas sit on, at size; view "x,y,w,h" shows only that part of it at
-        1:1 (the HUD corner an idea changes). today() and idea() after it land in this group."""
+        """One question the round decides: its ideas are variations of one thing, shown one at a time in one big
+        view (r913: a grid did not show which ideas were variations of the same thing). A row of buttons above the
+        view switches between them, TODAY first, and each idea's switch turns it on: the ideas left on are the ones
+        to go with, more than one when they combine, and Keep today turns them all off. The question is an item of
+        its own (label, its note line under the view) for a note on the thing as a whole. SIDE BY SIDE on the IDEAS
+        bar shows every idea at once, cols across. label is short (Q1), question is what Mark decides, why what
+        decides it. screen: a still of today's real screen that this group's ideas sit on, at size; view "x,y,w,h"
+        shows only that part of it at 1:1 (the HUD corner an idea changes). today() and idea() after it land in
+        this group."""
         box = self.ideas_ if self.ideas_ is not None else self.ideas()
         if any(g['label'] == label for g in self.groups_):
             raise SystemExit(f'two groups labelled {label}')
-        sec = box.add(el('section', el('h3', el('b', label, cls='kq'), question), cls='kigroup', id=f'kq-{label}'))
+        if label in dict(self.items_):
+            raise SystemExit(f'group {label}: an item already has that label')
+        sec = box.add(el('section', el('h3', el('b', label, cls='kq'), question), cls='kigroup', id=f'kq-{label}',
+                         data_item=label, data_name=question, data_asks=''))
         if why:
             sec.add(el('p', why, cls='why'))
         g = {'label': label, 'question': question, 'screen': screen, 'size': size, 'view': view,
+             'switch': sec.add(el('div', cls='kiswitch', role='group', aria_label=f'{label}: the variations')),
              'grid': sec.add(el('div', cls='kigrid', style=f'--cols:{cols}')), 'ideas': 0}
         self.groups_.append(g)
+        self.items_.append((label, question))
         return g['grid']
 
     def _group(self, what):
@@ -566,24 +579,38 @@ class Page:
         if g['ideas'] or g.get('today'):
             raise SystemExit(f'today() comes first in group {g["label"]}, once')
         g['today'] = True
+        g['switch'].add(el('div', el('button', el('span', 'TODAY', cls='ktag'), 'What it does now', cls='kishow',
+                                     type='button', data_show='today', aria_pressed='false'),
+                           el('button', el('i'), 'Keep today', cls='kion kikeep', type='button', aria_pressed='false',
+                              title='None of these: keep what it does now'), cls='kichip ktoday'))
         body = el('div', el('h3', el('span', 'TODAY', cls='ktag'), 'What the game does now'), el('p', one, cls='one'),
                   cls='body')
-        return g['grid'].add(el('article', self._screen(g, draw, ui, screen, size, view, 'today'), body, cls='kitoday'))
+        return g['grid'].add(el('article', self._screen(g, draw, ui, screen, size, view, 'today'), body, cls='kitoday',
+                                data_show='today'))
 
     def idea(self, label, name, one, draw, asks='clarify', ui=None, screen=None, size=None, view=None):
-        """One idea in the current group: its look over a gold label and name, one line, Yes / Maybe / No and the note
+        """One idea in the current group: its look over a gold label and name, one line, its switch (on or off) and the note
         line. draw names the page's Mock.ideas({K: (c, t, w, h, ui) => ...}) function, run every frame. Without a
         screen or ui it draws the whole picture on a 300 × 150 canvas. With them (or the group's screen) the card
         holds the real screen: screen a still of today, ui markup from the app's own classes laid over it in screen
         pixels, and draw animates a canvas over both at the screen's size (w × h); its ui argument is the markup's
         box, for moving or rewording the mock-up every frame. A UI idea is drawn this way, never in flat shapes."""
         g = self._group('idea()')
-        body = el('div', el('h3', name), el('p', one, cls='one'),
-                  el('div', _verdict_seg(label.lower(), ('Yes', 'Maybe', 'No')), cls='pickrow'), cls='body')
+        if label in dict(self.items_):
+            raise SystemExit(f'idea {label}: an item already has that label')
+        # Its pick is on (Yes) or off (No, once another idea of its question is on or Keep today is): the switch in
+        # the row above the view sets it, so the seg itself stays hidden.
+        seg = _verdict_seg(label.lower(), ('Yes', 'No'))
+        body = el('div', el('h3', name), el('p', one, cls='one'), el('div', seg, cls='pickrow', hidden=True), cls='body')
+        g['switch'].add(el('div', el('button', el('b', label, cls='ilabel'), name, cls='kishow', type='button',
+                                     data_show=label, aria_pressed='false'),
+                           el('button', el('i'), el('span', 'On', cls='kon'), el('span', 'Off', cls='koff'), cls='kion',
+                              type='button', data_on=label.lower(), aria_pressed='false',
+                              aria_label=f'Go with {label} {name}'), cls='kichip'))
         self.items_.append((label, name))
         g['ideas'] += 1
         return g['grid'].add(el('article', self._screen(g, draw, ui, screen, size, view, f'{label} {name}'), body,
-                                cls='kidea', data_item=label, data_asks=asks))
+                                cls='kidea', data_item=label, data_asks=asks, data_show=label))
 
     def kept(self, kept, dropped=(), notes='', rounds=None):
         """The KEPT FROM IDEAS box under the POLISH bar, on every Polish round: kept and dropped are

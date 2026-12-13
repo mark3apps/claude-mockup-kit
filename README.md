@@ -133,8 +133,8 @@ Build from these before writing anything new. Markup and script details are unde
 | Hosted note line | (automatic on the board) | `.knline > .ninp > textarea[data-note] + button.mic` | A note line under every item, with a mic and ⌘D; see Hosted pages |
 | Columns | `columns(template)`, `into(box)` | `.kcols` (`--cols`) | Side-by-side boxes, one under another on a narrow page |
 | Phase | `Page(phase='ideas' \| 'polish')` | `meta[name="mock-phase"]`, `.kphase.ideas` / `.kphase.polish` | A prototype's round says its phase: in `meta()`, `page.json`, the upload and the `ready` message. A Polish page opens with the filled POLISH bar; see Two phases |
-| Idea group | `ideas(words)`, `group(label, question, why, cols, screen, size, view)`, `today(one, draw, ui, screen, size, view)` | `.kideas > .kphase.ideas + nav.kiqs + section.kigroup#kq-Q1` (`h3 > b.kq`, `p.why`, `.kigrid`), `article.kitoday` | The IDEAS bar, links to each question, then one group per question: its label and question, what decides it, and its ideas `cols` across (one column under 760 px), a dashed TODAY tile first. `screen` is a still of today's screen the group's ideas sit on, `view` "x,y,w,h" the part of it shown at 1:1 |
-| Idea card | `idea(label, name, one, draw, asks, ui, screen, size, view)` | `article.kidea[data-item]` (`canvas.kidraw[data-draw]` or `.stagebox > .stage.kistage > .kview` with `img.bg`, `.kui`, `canvas.kidraw[data-field]`; `.body`), `Mock.ideas({name: (c, t, w, h, ui) => ...})` | One idea in the current group: a canvas drawn every frame on a 300 × 150 field, or the real screen (a still of today under `ui` markup from the app's own classes) with the draw function animating over it at the screen's size and moving the markup through `ui`; a gold label and name, one line, Yes / Maybe / No and Clarify |
+| Idea group | `ideas(words)`, `group(label, question, why, cols, screen, size, view)`, `today(one, draw, ui, screen, size, view)` | `.kideas > .kphase.ideas (button.kilayout) + nav.kiqs + section.kigroup#kq-Q1[data-item]` (`h3 > b.kq`, `p.why`, `.kiswitch > .kichip` (`button.kishow[data-show]`, `button.kion[data-on]` or `.kion.kikeep`), `.kigrid`), `article.kitoday[data-show="today"]` | The IDEAS bar with SIDE BY SIDE, links to each question, then one group per question: its label and question, what decides it, a row of buttons (TODAY first, with Keep today; then each idea with its switch) over one big view of the idea pressed, and its note line, a note on the question as a whole (it is item `Q1`). SIDE BY SIDE shows every idea at once, `cols` across (one column under 760 px). `screen` is a still of today's screen the group's ideas sit on, `view` "x,y,w,h" the part of it shown at 1:1 |
+| Idea card | `idea(label, name, one, draw, asks, ui, screen, size, view)` | `article.kidea[data-item]` (`canvas.kidraw[data-draw]` or `.stagebox > .stage.kistage > .kview` with `img.bg`, `.kui`, `canvas.kidraw[data-field]`; `.body`), `Mock.ideas({name: (c, t, w, h, ui) => ...})` | One idea in the current group: a canvas drawn every frame on a 300 × 150 field, or the real screen (a still of today under `ui` markup from the app's own classes) with the draw function animating over it at the screen's size and moving the markup through `ui`; a gold label and name, one line, Clarify and its note. Its pick (`a1`: `yes`, `no` or unpicked) is set by its switch in the row above, its own seg hidden |
 | Surfaces | `surfaces((name, size, label), ...)` or `surfaces().surface(name, size, label, sub, phone, weight)` | `.ksurfaces > .ksurfrow > .ksurf` (`--sw`) + `.stage[data-surface]` (`.kphonesurf`) | A web app's views side by side at one scale, each a stage at its real size (`desktop` 1440 × 900, `laptop`, `tv` 1920 × 1080, `tablet`, `phone` 390 × 844, or "WxH"), one under another on a narrow page, with SHOW CLICKABLE; see Web app pages |
 | Store and views | `store(data)`, `stage.view(name, cls)` | `script#mock-store`, `[data-view]`, `Mock.store`, `Mock.put(patch)`, `Mock.view(name, (store, picks) => node)`, `Mock.h(sel, props, ...kids)` | The app's own state apart from the picks; each view draws a surface from it and draws again after every `put()` and pick, so a press on one surface shows on all; `bind:` fields keep their caret |
 | App widgets | (script) `webapp()` | `Mock.menu(anchor, items)`, `Mock.dialog({ title, body, actions, at })`, `Mock.notice(at, text, { tone })`, `Mock.flash(target)`, `Mock.sortable(list, { onReorder })`, `Mock.drag(node, { to, onDrop })`, `Mock.closeAll()` | A menu by its trigger, a modal, the app's own toast, a glow where a change landed, drag to reorder and drag onto a target, inside the surface and at its scale; on a phone surface menus and dialogs are bottom sheets. Escape and a press outside close them |
@@ -301,14 +301,19 @@ A prototype goes through two phases, **Ideas** then **Polish**, and each round's
 
 - **Ideas** (`ideas.py`). At least four ideas a round, grouped by the question each answers: one `group()` per
   question (Q1 Where does the speed sit?), a `today()` tile first so each idea is judged against what the game does
-  now, then its `idea()` cards side by side. Every idea is a quick animation run by a draw function in
+  now, then its `idea()` cards. A question's ideas are variations of one thing, so the page shows them one at a time
+  in one big view under a row of buttons, TODAY first (r913: in a grid the reviewer could not tell which ideas were
+  variations of the same thing); SIDE BY SIDE on the IDEAS bar lays them out at once. Every idea is a quick animation run by a draw function in
   `Mock.ideas({...})`. An idea about the UI (a panel, a readout, a card, a button) is built from the app's own
   classes (`@@APP_CSS@@`, the project's add-on) laid over a still of today's screen, cropped with `view` to the part
   it changes and shown at 1:1, so it looks like the real UI and the reviewer can judge it as UI (r444: flat shapes
   could not be judged as UI, and one big grid of ideas could not be read). An idea about the world may be a plain
   drawing in code: flat shapes, a gradient jet, fading particles, a readout bar, with real motion and the numbers
   that decide it, over today's screen where that helps. No art pass and no hand-drawn styling: a drawing too bare
-  to decide on is as wrong as a finished one. The answers are Yes, Maybe or No and a note on what is missing or
+  to decide on is as wrong as a finished one. The answer is the switches: each idea left on is one to go with (its pick
+  `yes`), more than one when they combine; once one is on, the rest of its question are `no`; Keep today puts them all
+  on `no`, and with none on they stay unpicked. MOVE FORWARD takes the ideas on `yes`. Each idea, each question as a
+  whole and the page take a note on what is missing or
   wrong. pagekit refuses an idea outside a group, a group with no ideas, fewer than four ideas, and anything that
   shows a capture of a new look, a film or a render (`stage.bg`, `stage.hud`, `compare`, `stills`, `flip`,
   `videos`, a mixer's video, `inset(shot=...)`); a still of today goes only under the ideas, as `screen`.
@@ -317,7 +322,8 @@ A prototype goes through two phases, **Ideas** then **Polish**, and each round's
   the page is any round's page, its items on Keep / Change / Drop.
 
 The board draws the two buttons that end a round (Revise and Move forward) in its send bar; the page has none.
-`shot.js` checks an Ideas page's cards draw, move and ask Yes / Maybe / No, and a Polish page's kept box.
+`shot.js` checks an Ideas page's cards show from their buttons, draw and move, and that the switches set yes and no,
+and a Polish page's kept box.
 
 ## Markup
 

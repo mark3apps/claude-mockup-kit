@@ -373,7 +373,11 @@ class Builder(unittest.TestCase):
         self.assertIn('@@IMG:shot.png@@', h)
         self.assertIn('--cols:3', h)
         self.assertLess(h.index('Where does the speed sit?'), h.index('How does the flame'))
-        self.assertEqual([lab for lab, _ in p.items()], ['A1', 'A2', 'A3', 'B1', 'ALL'])  # today is no option
+        # today is no option; a question is an item for its note on the whole thing
+        self.assertEqual([lab for lab, _ in p.items()], ['Q1', 'A1', 'A2', 'A3', 'Q2', 'B1', 'ALL'])
+        with self.assertRaises(SystemExit) as e:
+            p.idea('Q1', 'Clash', 'x', draw='c')
+        self.assertIn('already has that label', str(e.exception))
         p.group('Q3', 'Nothing here yet')
         with self.assertRaises(SystemExit) as e:
             p.render()
@@ -385,9 +389,29 @@ class Builder(unittest.TestCase):
         self.assertEqual(h.count('class="kidea"'), 4)
         self.assertIn('data-draw="d3"', h)
         self.assertIn('IDEAS', h)
-        for v in ('yes', 'maybe', 'no'):
+        for v in ('yes', 'no'):
             self.assertIn(f'data-v="{v}"', h)
+        self.assertNotIn('data-v="maybe"', h)
         self.assertIn('data-asks="clarify"', h)
+
+    def test_a_question_shows_one_idea_at_a_time_under_its_switches(self):
+        # r913: a question's ideas are variations of one thing: a row above one big view switches between them, and
+        # each one's switch turns it on; the question takes a note on the whole thing.
+        p = Page('Readout', round=1, assets=self.dir, phase='ideas')
+        p.group('Q1', 'Where does the speed sit?')
+        p.today('A small panel.', draw='t')
+        for i in range(4):
+            p.idea(f'A{i + 1}', f'Idea {i + 1}', 'x', draw=f'a{i}')
+        h = p.render()
+        row = h[h.index('class="kiswitch"'):h.index('class="kigrid"')]
+        self.assertLess(row.index('data-show="today"'), row.index('data-show="A1"'))  # TODAY first
+        self.assertEqual(row.count('class="kion"'), 4)
+        self.assertIn('data-on="a3"', row)  # an idea's switch sets its pick
+        self.assertIn('kion kikeep', row)  # Keep today: none of these
+        self.assertIn('data-show="A2" class="kidea"', h)
+        self.assertIn('data-item="Q1" data-name="Where does the speed sit?" data-asks=""', h)
+        self.assertIn('<div hidden class="pickrow"><div data-pick="a1" data-verdict', h)
+        self.assertIn('class="kbtn kilayout"', h)  # SIDE BY SIDE
         self.assertNotIn('mock-phase', self.page().render())  # a page with no phase is as it was
 
     def test_ideas_page_refuses_captures_films_renders_and_too_few_ideas(self):
