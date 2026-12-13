@@ -18,9 +18,11 @@ const url = require('url');
 // send box of its own shows, and a pick, a note, an ask, Cmd-D and the shell's restore, note and
 // listen messages all go through, and the pitch cards pass pitchErrors (no empty .art cell, a .noart card's words span it,
 // every card's words keep half its width). Shoots the frame at the board's panel size and at phone size.
-// A prototype's round (README: Two phases): an Ideas page has at least four idea cards, each with Yes / Maybe / No and a
-// canvas that draws and moves (or, over the real screen, a mock-up that moves); a Polish page has its KEPT FROM IDEAS box with Back to Ideas. Hosted, ready carries the
-// page's phase and Back to Ideas reaches the shell.
+// A prototype's round (README: Two phases): an Ideas page has at least four idea cards, each picked yes or no by its
+// switch in its question's row and with a canvas that draws and moves once the row shows it (or, over the real screen,
+// a mock-up that moves); its switches turn the others of the question off and Keep today turns them all off; a Polish
+// page has its KEPT FROM IDEAS box with Back to Ideas. Hosted, ready carries the page's phase and Back to Ideas reaches
+// the shell.
 async function phaseErrors(f) {
   const phase = await f.evaluate(() => document.querySelector('meta[name="mock-phase"]')?.content || null);
   const errs = [];
@@ -31,7 +33,11 @@ async function phaseErrors(f) {
       const got = await f.evaluate(async i => {
         const card = document.querySelectorAll('.kidea')[i], cv = card.querySelector('canvas.kidraw');
         const ynm = [...card.querySelectorAll('.seg[data-verdict] button[data-v]')].map(b => b.dataset.v).join(' ');
-        if (!cv) return { label: card.dataset.item, ynm, none: true };
+        const g = card.closest('.kigroup'), show = g && g.querySelector(`.kishow[data-show="${CSS.escape(card.dataset.item)}"]`);
+        const sw = !!(show && show.closest('.kichip').querySelector(`.kion[data-on="${CSS.escape(card.dataset.item.toLowerCase())}"]`));
+        if (show) show.click();
+        if (!card.getClientRects().length) return { label: card.dataset.item, ynm, sw, hid: true };
+        if (!cv) return { label: card.dataset.item, ynm, sw, none: true };
         cv.scrollIntoView({ block: 'center' });
         const wait = ms => new Promise(r => setTimeout(r, ms));
         await wait(250);
@@ -44,13 +50,31 @@ async function phaseErrors(f) {
         const c = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
         let lit = ui ? 1 : 0;
         for (let k = 0; k < c.length && !lit; k += 4) if (c[k] + c[k + 1] + c[k + 2] > 120) lit++;
-        return { label: card.dataset.item, ynm, moves: a !== b, lit };
+        return { label: card.dataset.item, ynm, sw, moves: a !== b, lit };
       }, i);
-      if (got.none) errs.push(`idea ${got.label} has no canvas`);
+      if (!got.sw) errs.push(`idea ${got.label} has no button and switch in its question's row`);
+      if (got.hid) errs.push(`idea ${got.label} does not show when its button is pressed`);
+      else if (got.none) errs.push(`idea ${got.label} has no canvas`);
       else if (!got.lit) errs.push(`idea ${got.label} draws nothing`);
       else if (!got.moves) errs.push(`idea ${got.label} does not move: an idea is a quick animation`);
-      if (got.ynm !== 'yes maybe no') errs.push(`idea ${got.label} asks ${got.ynm || 'nothing'}, not Yes / Maybe / No`);
+      if (got.ynm !== 'yes no') errs.push(`idea ${got.label} picks ${got.ynm || 'nothing'}, not yes / no`);
     }
+    // The switches: one on puts the others of its question on no, a second joins it, Keep today puts all on no, and
+    // pressing it again leaves them unpicked.
+    const sw = await f.evaluate(() => {
+      const g = [...document.querySelectorAll('.kigroup')].find(x => x.querySelectorAll('.kion[data-on]').length > 1);
+      if (!g) return null;
+      const [a, b] = g.querySelectorAll('.kion[data-on]'), keep = g.querySelector('.kikeep');
+      const now = () => [...g.querySelectorAll('.kion[data-on]')].map(x => Mock.state[x.dataset.on] || '-').join(' ');
+      const out = [];
+      a.click(); out.push(now()); b.click(); out.push(now()); a.click(); b.click(); out.push(now());
+      if (keep) { keep.click(); out.push(now()); keep.click(); out.push(now()); }
+      const n = g.querySelectorAll('.kion[data-on]').length, all = v => Array(n).fill(v).join(' ');
+      const want = [['yes', ...Array(n - 1).fill('no')].join(' '), ['yes', 'yes', ...Array(n - 2).fill('no')].join(' '), all('-'),
+        ...(keep ? [all('no'), all('-')] : [])];
+      return { got: out, want, label: g.dataset.item };
+    });
+    if (sw && sw.got.join(' / ') !== sw.want.join(' / ')) errs.push(`${sw.label}'s switches gave ${sw.got.join(' / ')}, not ${sw.want.join(' / ')}`);
   }
   if (phase === 'polish' && !(await f.$('.kkept [data-back="ideas"]'))) errs.push('a Polish page without its KEPT FROM IDEAS box and Back to Ideas');
   return { phase, errs };
@@ -141,11 +165,23 @@ async function hosted(frameDoc, out, settle) {
       if (!dom.labels.length) return;
       const first = dom.own[0] || dom.labels[0];  // the general-notes box is checked on its own below
       const last = m => p.evaluate(t => window.got.filter(x => x.type === t).pop(), m);
-      const pick = await f.$(`[data-item="${first}"] .seg[data-pick] button[data-v]`);
+      // An idea's pick is set by its switch above the view; its own seg stays hidden.
+      const pick = await f.$(`[data-item="${first}"] .seg[data-pick] button[data-v]:visible`)
+        || (await f.$(`.kion[data-on="${first.toLowerCase()}"]`));
       if (pick) {
         await pick.click(); await p.waitForTimeout(200);
         const s = await last('state');
         if (!s || !s.summary.startsWith(first + ' ') || s.summary.startsWith(first + ' not picked')) errs.push(`a pick on ${first} did not reach the shell (${s && s.summary})`);
+      }
+      // An idea's switch reaches the shell as its pick (the board moves the ideas on yes forward).
+      const on = await f.$('.kion[data-on]');
+      if (on) {
+        const key = await on.getAttribute('data-on');
+        const lab = await f.evaluate(k => document.querySelector(`.kidea .seg[data-pick="${k}"]`)?.closest('[data-item]')?.dataset.item, key);
+        if (await on.getAttribute('aria-pressed') === 'true') { await on.click(); await p.waitForTimeout(100); }
+        await on.click(); await p.waitForTimeout(200);
+        const s = await last('state');
+        if (!s || s.state[key] !== 'yes' || !s.summary.split(' · ').includes(`${lab} Yes`)) errs.push(`an idea's switch did not reach the shell (${s && s.summary})`);
       }
       const ta = await f.$(`[data-note="${first}"]`);
       if (ta && await ta.isVisible()) {
@@ -345,7 +381,9 @@ async function hosted(frameDoc, out, settle) {
     const n = document.createElement('script'); [...s.attributes].forEach(a => n.setAttribute(a.name, a.value)); n.textContent = s.textContent; s.replaceWith(n);
   }));
   await p.waitForTimeout(settle);
-  const pk = pickers[0];
+  // The first picker on show: an Ideas page's idea picks hide behind their switches.
+  let pk = null;
+  for (const x of pickers) if (x.kind === 'tog' ? await p.isVisible(`.tog[data-pick="${x.key}"]`) : await p.isVisible(`.seg[data-pick="${x.key}"] button[data-v]`)) { pk = x; break; }
   if (pk) {
     const was = await p.evaluate(k => Mock.state[k], pk.key);
     const v = pk.kind === 'tog' ? !was : pk.values.find(x => x !== was);

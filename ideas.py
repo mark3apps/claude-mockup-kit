@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Starter page for a prototype's Ideas round (README: Two phases). Copy it as make.py, rename the title, then
-replace every part marked EDIT. One group() per question the round decides, a TODAY tile first, then its ideas side
-by side. A UI idea is built from the app's own classes over a still of today's screen, so it looks like the real UI;
+replace every part marked EDIT. One group() per question the round decides, a TODAY tile first, then its ideas: the
+page shows them one at a time under a row of switches. A UI idea is built from the app's own classes over a still of today's screen, so it looks like the real UI;
 a world idea may be a quick drawing in code. Every idea moves. pagekit refuses films and game renders here, and
 fewer than four ideas. `python3 make.py` writes page.html; `python3 make.py --hosted DIR` writes what the board gets."""
 import sys
 sys.path.insert(0, '/home/user/claude-mockup-kit')  # EDIT if the kit's clone is elsewhere
 from pagekit import Page
 
-p = Page('Thruster Ideas', round=1, phase='ideas', sub='IDEAS ROUND 1 · 2 QUESTIONS · YES, MAYBE OR NO TO EACH')
+p = Page('Thruster Ideas', round=1, phase='ideas', sub='IDEAS ROUND 1 · 2 QUESTIONS · LEAVE ON THE ONES TO GO WITH')
 p.lede('EDIT: one paragraph on what this prototype is for. The ideas are quick, not the final look: judge how each '
        'one works, against TODAY.')
 

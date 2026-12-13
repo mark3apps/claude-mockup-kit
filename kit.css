@@ -369,6 +369,39 @@ html.khosted .kask.sent { color: var(--k-green); border-color: var(--k-green); }
 .kidea .seg button { padding: 4px 12px; border-radius: 7px; border-color: #3a3160; background: transparent; font: 600 12.5px system-ui, var(--k-ui); letter-spacing: 0; color: #c9c3dd; }
 .kidea .kasks { margin-top: 8px; }
 .kidea .knline { margin-top: 10px; }
+/* r913: a question shows one idea at a time, big, under a row of buttons: each switches the view to its idea, and its
+   switch (green when on) turns the idea on. Off beside another idea that is on, a chip dims. SIDE BY SIDE (.kgrid on
+   .kideas) lays every idea out at once, cols across, the ones on outlined green. */
+.kphase .kilayout { margin-left: auto; flex: none; align-self: center; }
+.kphase .kilayout[aria-pressed="true"] { border-color: #f472b6; color: #fff; }
+@media (max-width: 760px) { .kphase .kilayout { display: none; } }  /* a phone shows one column either way */
+.kiswitch { display: flex; flex-wrap: wrap; gap: 6px; }
+.kichip { display: flex; align-items: stretch; min-width: 0; border: 1px solid #3a3160; border-radius: 8px; background: #14101f; overflow: hidden; }
+.kichip.ktoday { border-style: dashed; border-color: #4a4466; background: #100e18; }
+.kichip:has(.kishow[aria-pressed="true"]) { border-color: #f472b6; border-style: solid; box-shadow: 0 0 0 1px #f472b6; }
+.kichip.kno .kishow { color: #7d7699; }
+.kichip button { margin: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; font: 600 13px/18px system-ui, var(--k-ui); letter-spacing: 0; }
+.kichip .kishow { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px 10px; color: #c9c3dd; text-align: left; }
+.kichip .kishow:hover { color: #fff; }
+.kichip .kishow[aria-pressed="true"] { background: #2a2147; color: #fff; }
+.kichip .kishow .ilabel { padding: 1px 6px; border-radius: 4px; background: var(--k-gold); font: 700 12px ui-monospace, Menlo, monospace; color: #1a1206; }
+.kichip .kishow .ktag { padding: 1px 6px; border-radius: 4px; border: 1px solid #6b6588; font: 700 11px/16px system-ui, var(--k-ui); letter-spacing: .1em; color: #c9c3dd; }
+.kichip .kion { display: flex; align-items: center; gap: 6px; padding: 0 10px; border-left: 1px solid #3a3160; font: 700 11px/16px system-ui, var(--k-ui); letter-spacing: .08em; text-transform: uppercase; color: #8a83a6; }
+.kichip .kion i { position: relative; flex: none; width: 26px; height: 14px; border-radius: 7px; background: #3a3160; }
+.kichip .kion i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: #8a83a6; transition: left .15s; }
+.kichip .kion[aria-pressed="true"] { color: var(--k-green); }
+.kichip .kion[aria-pressed="true"] i { background: rgba(125, 255, 184, .3); }
+.kichip .kion[aria-pressed="true"] i::after { left: 14px; background: var(--k-green); }
+.kichip .kion .kon, .kichip .kion[aria-pressed="true"] .koff { display: none; }
+.kichip .kion[aria-pressed="true"] .kon { display: inline; }
+.kichip .kion:focus-visible, .kichip .kishow:focus-visible { outline: 2px solid var(--k-gold); outline-offset: -2px; }
+.kichip.kon { border-color: var(--k-green); }
+.kideas:not(.kgrid) .kigrid { grid-template-columns: minmax(0, 1fr); }
+.kidea .pickrow[hidden] { display: none; }
+.kideas:not(.kgrid) .kigrid > .kshown > canvas.kidraw { width: min(100%, 140vh); margin: 0 auto; }
+.kideas:not(.kgrid) .kigrid > [data-show]:not(.kshown) { display: none; }
+.kideas.kgrid .kidea.kon { border-color: var(--k-green); box-shadow: 0 0 0 1px var(--k-green); }
+.kigroup > .knline { margin-top: 2px; }
 .seg[data-verdict] button[data-v="yes"][aria-pressed="true"] { color: #e2ffee; border-color: var(--k-green); background: rgba(125, 255, 184, .12); box-shadow: inset 0 -2px 0 var(--k-green); }
 .seg[data-verdict] button[data-v="maybe"][aria-pressed="true"] { color: #dff8ff; border-color: var(--k-cyan); background: rgba(62, 224, 255, .1); box-shadow: inset 0 -2px 0 var(--k-cyan); }
 .seg[data-verdict] button[data-v="no"][aria-pressed="true"] { color: #ffd2c4; border-color: var(--k-ember); background: rgba(255, 122, 92, .12); box-shadow: inset 0 -2px 0 var(--k-ember); }

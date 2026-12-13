@@ -330,6 +330,7 @@
     $$('.tog[data-pick]').forEach(b => b.setAttribute('aria-pressed', String(!!state[b.dataset.pick])));
     $$('.stage').forEach(st => Object.entries(state).forEach(([k, v]) => { st.dataset[camel(k)] = String(v); }));
     $$('[data-when]').forEach(el => el.classList.toggle('k-on', holds(el.dataset.when)));
+    syncSwitches();
     keepsNow.length = 0;
     listeners.forEach(fn => fn(state, changed));
     layout();
@@ -639,7 +640,8 @@
   function wireItems() {
     $$('[data-item]').forEach(it => {
       const row = it.matches('tr');
-      if (!it.querySelector('.ilabel')) {
+      // An Ideas question's label is its own Q chip, and its ideas' chips hold their labels.
+      if (!it.querySelector('.ilabel') && !it.matches('.kigroup')) {
         const l = document.createElement('b'); l.className = 'ilabel'; l.textContent = it.dataset.item;
         const h = itemHead(it);
         if (h) h.prepend(l, ' '); else it.prepend(l);
@@ -653,7 +655,7 @@
           box.append(b);
         });
         const ok = document.createElement('span'); ok.className = 'ok'; box.append(ok);
-        (row ? it.lastElementChild : (HOSTED && it.querySelector('.pickrow')) || it.querySelector('.body') || it).append(box);
+        (row ? it.lastElementChild : (HOSTED && it.querySelector('.pickrow:not([hidden])')) || it.querySelector('.body') || it).append(box);
       }
     });
   }
@@ -837,7 +839,9 @@
   function wireNotes() {
     labelled().forEach(it => {
       const label = it.dataset.item;
-      const had = it.matches('tr') ? it.nextElementSibling?.matches('.knrow') && it.nextElementSibling : it.querySelector(':scope .knline');
+      // An item can hold others (an Ideas question holds its ideas): its own line is the one no inner item owns.
+      const had = it.matches('tr') ? it.nextElementSibling?.matches('.knrow') && it.nextElementSibling
+        : [...it.querySelectorAll('.knline')].find(l => l.closest('[data-item]') === it);
       if (had) {
         // An item that changes what it is (the size lineup's dock) keeps one line, for the item it is now.
         const ta = had.querySelector('[data-note]');
@@ -845,10 +849,12 @@
         return;
       }
       const line = document.createElement('div'); line.className = 'knline';
-      const tag = document.createElement('span'); tag.textContent = 'NOTE';
+      const tag = document.createElement('span'); tag.textContent = it.matches('.kigroup') ? 'OVERALL' : 'NOTE';
       const box = document.createElement('div'); box.className = 'ninp';
       const ta = document.createElement('textarea');
-      ta.rows = 1; ta.dataset.note = label; ta.placeholder = it.dataset.general !== undefined ? 'An overall note, or "none of these"…' : `Type or dictate a note on ${label}…`;
+      ta.rows = 1; ta.dataset.note = label;
+      ta.placeholder = it.dataset.general !== undefined ? 'An overall note, or "none of these"…'
+        : it.matches('.kigroup') ? `A note on ${label} as a whole, whichever ideas stay on…` : `Type or dictate a note on ${label}…`;
       ta.setAttribute('aria-label', `Note on ${itemTitle(it)}`);
       const mic = document.createElement('button');
       mic.type = 'button'; mic.className = 'mic'; mic.dataset.mic = label; mic.title = 'Dictate (⌘D)';
@@ -1062,6 +1068,7 @@
       if (t.hasAttribute('data-ask')) ask(t);
       if (t.hasAttribute('data-flip')) flipButton(t);
       if (t.dataset.back) back(t);
+      if (t.matches('.kishow, .kion, .kilayout')) switchPress(t);
     }, on);
     document.addEventListener('keydown', e => {
       const t = e.target;
@@ -1074,7 +1081,7 @@
       const fn = keymap[e.key] || keymap[e.code];
       if (fn) { e.preventDefault(); fn(e); }
     }, on);
-    wireItems(); wireFlips(); wireGeneral(); wireIdeas();
+    wireItems(); wireFlips(); wireGeneral(); wireIdeas(); wireSwitches();
     if (HOSTED) wireHost();
     wireStagebars(); wirePhone(); wireCompare(); wireStills(); wireInsets();
     addEventListener('resize', fit, on); fit();
@@ -1126,6 +1133,73 @@
       c.restore();
     }));
   }
+  // An Ideas question shows its ideas one at a time, big (r913: in a grid Mark could not tell which ideas were
+  // variations of one thing). The row above the view switches what it shows (.kishow, TODAY first); each idea's switch
+  // (.kion) turns it on. The ideas left on are the ones to go with: on is the pick yes, and once one idea of the
+  // question is on, the others are no; Keep today (.kikeep) puts every idea on no; with none on and no Keep today they
+  // are all unpicked. What is shown is not a pick. SIDE BY SIDE (.kilayout) lays every idea out at once instead.
+  const ideaKeys = g => $$('.kion[data-on]', g).map(b => b.dataset.on);
+  function showIdea(g, k) {
+    g.dataset.shown = k;
+    $$(':scope > .kigrid > [data-show]', g).forEach(a => a.classList.toggle('kshown', a.dataset.show === k));
+    $$('.kishow', g).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.show === k)));
+  }
+  function syncSwitches() {
+    $$('.kigroup').forEach(g => {
+      const ks = ideaKeys(g);
+      $$('.kion[data-on]', g).forEach(b => {
+        const yes = state[b.dataset.on] === 'yes';
+        b.setAttribute('aria-pressed', String(yes));
+        b.closest('.kichip').classList.toggle('kon', yes);
+        b.closest('.kichip').classList.toggle('kno', state[b.dataset.on] === 'no');
+      });
+      $$(':scope > .kigrid > .kidea', g).forEach(a => a.classList.toggle('kon', state[a.dataset.item.toLowerCase()] === 'yes'));
+      const keep = g.querySelector('.kikeep');
+      if (keep) { const k = ks.length > 0 && ks.every(x => state[x] === 'no'); keep.setAttribute('aria-pressed', String(k)); keep.closest('.kichip').classList.toggle('kon', k); }
+    });
+  }
+  function switchPress(b) {
+    if (b.matches('.kilayout')) {
+      const box = b.closest('.kideas'), grid = !box.classList.contains('kgrid');
+      box.classList.toggle('kgrid', grid); b.setAttribute('aria-pressed', String(grid));
+      return fit();
+    }
+    const g = b.closest('.kigroup');
+    if (!g) return;
+    const show = b.closest('.kichip').querySelector('.kishow').dataset.show;
+    if (b.matches('.kion')) {
+      const ks = ideaKeys(g), on = new Set(ks.filter(x => state[x] === 'yes'));
+      let to;
+      if (b.dataset.on) {
+        on.has(b.dataset.on) ? on.delete(b.dataset.on) : on.add(b.dataset.on);
+        to = x => (on.size ? (on.has(x) ? 'yes' : 'no') : '');
+      } else {
+        const kept = ks.length > 0 && ks.every(x => state[x] === 'no');
+        to = () => (kept ? '' : 'no');
+      }
+      ks.forEach(x => { claim(x); state[x] = to(x); });
+      lastItem = g.dataset.item;
+      render(ks[0]);
+    }
+    showIdea(g, show);
+    if (g.closest('.kideas').classList.contains('kgrid')) g.querySelector(`:scope > .kigrid > [data-show="${CSS.escape(show)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    fit();
+  }
+  function wireSwitches() {
+    $$('.kigroup').forEach(g => {
+      const first = g.querySelector(':scope > .kigrid > .kidea');
+      showIdea(g, g.dataset.shown || (first ? first.dataset.show : 'today'));
+      const row = g.querySelector('.kiswitch');
+      if (!row) return;
+      // Left and right on the row's buttons step through what the view shows.
+      row.addEventListener('keydown', e => {
+        if (!e.target.matches('.kishow') || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+        const all = $$('.kishow', row), i = all.indexOf(e.target), n = all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
+        e.preventDefault(); e.stopPropagation(); n.focus(); switchPress(n);
+      }, on);
+    });
+  }
+
   // Back to Ideas on a Polish page's kept box: hosted, the board puts the card back in the Ideas half; standalone it
   // copies the ask.
   function back(btn) {
