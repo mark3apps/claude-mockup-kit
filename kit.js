@@ -1032,6 +1032,7 @@
     }
   }
 
+  let micDown = false;  // a ⌘D press posted to the shell and not yet let go
   function init() {
     stageOwn();
     wireStats(); wireRound();
@@ -1072,14 +1073,20 @@
     }, on);
     document.addEventListener('keydown', e => {
       const t = e.target;
-      // Cmd-D (Ctrl-D) starts and stops dictation wherever focus is in the page; the shell listens.
-      if (HOSTED && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); post('mic', { item: noteItem(), key: true }); return; }
+      // Cmd-D (Ctrl-D) starts and stops dictation wherever focus is in the page; the shell listens. The key held down
+      // repeats, and a repeat is no second press: the shell reads letting go (`up`) as the end of a held dictation.
+      if (HOSTED && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); if (!e.repeat) { micDown = true; post('mic', { item: noteItem(), key: true }); } return; }
       if (t.matches && t.matches('input, textarea, select, [contenteditable]')) { if (e.key === 'Escape') t.blur(); return; }
       if (e.key === 'Escape' && keymap.__escStills && keymap.__escStills()) return;
       // Esc the page does not use closes the board's panel.
       if (HOSTED && e.key === 'Escape' && !keymap.Escape) { post('key', { key: 'Escape' }); return; }
       const fn = keymap[e.key] || keymap[e.code];
       if (fn) { e.preventDefault(); fn(e); }
+    }, on);
+    // macOS sends no keyup for D while Cmd is down, so letting go of either key ends the hold.
+    document.addEventListener('keyup', e => {
+      if (!micDown || !['d', 'D', 'Meta', 'Control'].includes(e.key)) return;
+      micDown = false; post('mic', { item: noteItem(), key: true, up: true });
     }, on);
     wireItems(); wireFlips(); wireGeneral(); wireIdeas(); wireSwitches();
     if (HOSTED) wireHost();
