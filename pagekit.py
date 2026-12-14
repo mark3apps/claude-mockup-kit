@@ -222,14 +222,15 @@ class Surfaces(El):
 
 
 QKEY = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,11}')  # the board's PG_LABEL_RE: a choice, view or part id
-QTOOLS = {'mx': 'the mix you leave is your answer', 'costchart': 'the costs you leave are your answer'}
+QTOOLS = {'mx': 'the mix you leave is your answer', 'costchart': 'the costs you leave are your answer',
+          'szq': 'the sizes you leave are your answer'}
 QVERDICTS = (('keep', 'Keep'), ('change', 'Change'), ('drop', 'Drop'))
 
 
 class QBlock(El):
     """An open question's block, as question() returns it (r1105): the mock-up kit's own pickers inside it are its
     answer. row(), toggle() and range() are its finer choices (YOUR ANSWER), view() a LOOKING AT setter that changes
-    only what is shown, tool() a mixer or cost chart open in it. Anything else put in with `p.into(q)` (a stage, a
+    only what is shown, tool() a mixer, cost chart or size lineup open in it. Anything else put in with `p.into(q)` (a stage, a
     player) is its live stage, beside the answer's rows."""
     page = None
     q = None
@@ -332,14 +333,18 @@ class QBlock(El):
         return seg
 
     def tool(self, component):
-        """A mixer or cost chart (p.mixer(), p.costs()) open inside the question under its title: the state he leaves
-        it in is part of his answer and travels as the question's parts and said."""
+        """A mixer, cost chart or size lineup (p.mixer(), p.costs(), p.sizes()) open inside the question under its title:
+        the state he leaves it in is part of his answer and travels as the question's parts and said."""
         q = self._open('tool()', 'tool', taken=False)
         kind = component.attrs.get('class') if isinstance(component, El) else None
         if kind not in QTOOLS:
-            raise SystemExit(f'{q["id"]} tool(): a p.mixer() or p.costs() (the size lineup in a question is not built yet: '
-                             'it stays a page of its own)')
-        name = component.attrs['data_part'] if kind == 'mx' else f'costs:{component.attrs.get("id") or component.attrs["data_src"]}'
+            raise SystemExit(f'{q["id"]} tool(): a p.mixer(), p.costs() or p.sizes()')
+        if kind == 'szq':
+            if component.kids:
+                raise SystemExit(f'{q["id"]} tool(): the size lineup is in a question already')
+            self.page._lineup_in(component)
+        name = (component.attrs['data_part'] if kind in ('mx', 'szq')
+                else f'costs:{component.attrs.get("id") or component.attrs["data_src"]}')
         self.page._detach(component)
         q['tools'].append(el('div', el('p', el('b', 'THIS QUESTION\'S TOOL'), f' · {QTOOLS[kind]}', cls='kqlab'), component,
                              cls='kqtool', data_qpart=name))
@@ -406,7 +411,7 @@ class Page:
         self.sub = sub
         self.title, self.round_n, self.assets = title, round, Path(assets)
         self.css_, self.js_, self.late_, self.head_, self.parts, self.app_css = [], [], [], [], [], app_css
-        self.lineup = None
+        self.lineup, self.lineup_items, self.lineup_q = None, [], False
         self.root = el('div', cls='page krp' if kind else 'page', style=f'max-width:{width}px' if width else None)
         if kind == 'report':
             self.part('REPORT')
@@ -1528,14 +1533,46 @@ class Page:
 
     def sizes(self, words, sprites='sprites.json', heading='SIZE LINEUP'):
         """A size lineup: the whole page is every item at true scale (README: Size lineups). It takes
-        the place of every other component; words is the line under the heading."""
+        the place of every other component; words is the line under the heading. Put in a question instead,
+        q.tool(p.sizes(...)), it is a box inside that question and the page keeps its body (README: Questions)."""
+        if self.lineup or self.lineup_q:
+            raise SystemExit('a page has one size lineup')
         self.part('SIZES')
         self.lineup = (words, sprites, heading)
+        n = len(self.items_)
         try:
             d = json.loads((self.assets / sprites).read_text())
             self.items_ += [(i['id'], ' · '.join(x for x in (i.get('name'), i.get('use')) if x)) for i in d.get('items', [])]
         except (OSError, ValueError, KeyError):
             pass  # bundle() reads the file again and fails there with the reason
+        self.lineup_items = self.items_[n:]
+        return el('div', cls='szq', data_part='sizes', data_label='SIZES')
+
+    def _lineup_in(self, box):
+        """The lineup as a box inside a question (q.tool): no page of its own, so its sprites are not page items (their
+        labels would take a question's answer ids) and the page's own copy box carries its changes."""
+        words, sprites, heading = self.lineup
+        self.lineup, self.lineup_q = None, True
+        self.items_ = [i for i in self.items_ if i not in self.lineup_items]
+        self.lineup_items = []
+        zoom = el('div', el('button', '−', cls='kbtn', id='zout', type='button', aria_label='Zoom out'), el('output', id='zread'),
+                  el('button', '+', cls='kbtn', id='zin', type='button', aria_label='Zoom in'),
+                  el('button', 'FIT ALL', cls='kbtn', id='zfit', type='button'),
+                  el('button', 'Names', cls='tog', id='znames', type='button', aria_pressed='true'), cls='szoom', role='group', aria_label='View')
+        dock = el('section', el('div', el('b', cls='ilabel'), el('div', el('h2', id='sname'), el('div', cls='suse', id='suse')), cls='shead'),
+                  el('div', el('input', id='sk', type='range', min='-200', max='200', step='1', value='0', aria_label='Size, ×¼ to ×4'),
+                     el('input', id='slen', type='number', min='0.1', step='0.1', aria_label='Length in world units'), cls='srow'),
+                  el('div', id='snums'),
+                  el('div', el('button', cls='kbtn', id='ssame', type='button', hidden=True), el('button', cls='kbtn', id='smatch', type='button', hidden=True),
+                     el('button', 'Add on tap', cls='tog', id='smulti', type='button', aria_pressed='false'), cls='srow', id='smrow'),
+                  el('div', el('button', 'RESET', cls='kbtn', id='sreset', type='button'), el('button', 'HIDE ITEM', cls='kbtn', id='shideit', type='button'),
+                     el('button', 'CLOSE', cls='kbtn', id='sclose', type='button', style='margin-left:auto'), cls='srow'),
+                  cls='sfloat', id='sdock', hidden=True, aria_live='polite')
+        picks = el('div', el('div', el('h3', 'SIZE CHANGES'), el('button', 'HIDE', cls='kbtn shide', id='sfold', type='button', aria_expanded='true'), cls='srow'),
+                   el('pre'), el('div', el('button', 'UNDO ALL', cls='kbtn', id='sundo', type='button'), cls='row'), cls='szpicks sfloat')
+        box.kids = [el('canvas', id='sky', aria_label='Every item at true scale. Drag to pan, pinch or Ctrl-scroll to zoom, click one to resize it.'),
+                    el('div', el('div', el('h3', heading), el('p', words), cls='sbrand'), zoom, cls='stop'), dock, picks,
+                    el('script', raw(f'@@FILE:{sprites}@@'), type='application/json', id='sizes')]
 
     def _lineup(self):
         words, sprites, heading = self.lineup

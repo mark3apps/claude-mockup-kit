@@ -382,6 +382,40 @@ async function componentErrors(f, p, last) {
     if (await lit(oq) === was) errs.push(`a change on ${oq}'s tool did not touch it (${was || 'none'})`);
     if (p) { const m = await mine(oq); if (!m || !m.touched || !m.parts || !(name in m.parts) || typeof m.said?.[name] !== 'string') errs.push(`${oq}'s tool did not reach the shell as its parts and said (${JSON.stringify(m)})`); }
   }
+  // A size lineup in a question (q.tool(p.sizes(...))): a box drawn inside its question, never over the page; a click on
+  // an item opens its dock, a resize there touches the question, lists in its SIZE CHANGES and the page's copy text,
+  // and reaches the shell as the question's `sizes` part with its said line.
+  const zq = await q('.kqb .kqtool[data-qpart] .szq');
+  if (zq) {
+    const sel = `.kqb[data-q="${zq}"] .szq`;
+    await f.evaluate(s => document.querySelector(s).scrollIntoView({ block: 'center' }), sel); await f.waitForTimeout(250);
+    const box = await f.evaluate(s => {
+      const z = document.querySelector(s), c = z.querySelector('#sky'), r = c.getBoundingClientRect(), b = z.getBoundingClientRect();
+      // Hosted, the sprites come from another origin: a canvas they taint has drawn them.
+      let drawn = true;
+      try {
+        const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = new Set();
+        for (let i = 0; i < px.length && seen.size < 3; i += 4 * 97) seen.add(`${px[i]},${px[i + 1]},${px[i + 2]}`);
+        drawn = seen.size > 1;
+      } catch (err) { /* tainted */ }
+      return { w: Math.round(r.width), h: Math.round(r.height), inside: r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1, drawn };
+    }, sel);
+    if (!box.w || !box.h || !box.inside || !box.drawn) errs.push(`${zq}'s size lineup is not a drawn box inside its question (${JSON.stringify(box)})`);
+    const was = await lit(zq);
+    const id = await f.evaluate(s => JSON.parse(document.querySelector(`${s} script#sizes`).textContent).items[0].id, sel);
+    const at = await f.evaluate(([s, i]) => { const r = document.querySelector(`${s} #sky`).getBoundingClientRect(), a = Mock.sizeAt(i); return a && { x: a.x - r.left, y: a.y - r.top - 4 }; }, [sel, id]);
+    if (at) await f.locator(`${sel} #sky`).click({ position: at });
+    await f.waitForTimeout(150);
+    const dock = await f.evaluate(s => !document.querySelector(`${s} #sdock`).hidden, sel);
+    if (!dock) errs.push(`a click on ${id} in ${zq}'s size lineup did not open its dock`);
+    await f.evaluate(s => { const k = document.querySelector(`${s} #sk`); k.value = '100'; k.dispatchEvent(new Event('input', { bubbles: true })); }, sel);
+    await f.waitForTimeout(200);
+    const got = await f.evaluate(s => ({ panel: document.querySelector(`${s} .szpicks pre`).textContent, copy: document.querySelector('.picks pre')?.textContent || '' }), sel);
+    if (!dock) { /* the resize needs the dock */ } else if (await lit(zq) === was) errs.push(`a resize in ${zq}'s size lineup did not touch it (${was || 'none'})`);
+    else if (!got.panel.includes(id)) errs.push(`${zq}'s SIZE CHANGES does not list the resize of ${id} (${got.panel})`);
+    else if (!p && !/^SIZES$/m.test(got.copy)) errs.push(`the copy text does not carry ${zq}'s size changes under SIZES (${got.copy})`);
+    if (dock && p) { const m = await mine(zq); if (!m || !m.touched || !m.parts?.sizes || !Object.keys(m.parts.sizes).length || !/size change/.test(m.said?.sizes || '')) errs.push(`${zq}'s size lineup did not reach the shell as its sizes part and said (${JSON.stringify(m)})`); }
+  }
   return errs;
 }
 

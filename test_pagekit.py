@@ -568,6 +568,26 @@ class Builder(unittest.TestCase):
         self.assertLess(block.index('class="kqtool"'), block.index('class="costchart"'))
         self.assertIn('class="kqside kqside-one" hidden', block)  # no preview: the tool is the answer
 
+    def test_question_tool_takes_the_size_lineup_inside(self):
+        (self.dir / 'sprites.json').write_text(json.dumps({'items': [{'id': 'D1', 'name': 'Dart', 'use': 'scout'}]}))
+        p = Page('X', round=1, assets=self.dir, app_css=False)
+        p.lede('first')
+        q = p.question('Q1', 'T', 'polishing', answers=[('B1', 'b')], shown='the size lineup, because it is sizes')
+        q.tool(p.sizes('words'))
+        h = p.render()
+        block = h[h.index('id="kq-Q1"'):]
+        self.assertIn('data-qpart="sizes" class="kqtool"', block)
+        self.assertIn('class="szq"', block)
+        self.assertIn('class="szpicks sfloat"', block)
+        self.assertIn('id="sizes"', block)
+        self.assertIn('class="lede"', h)  # the page keeps its body
+        self.assertNotIn('class="picks sfloat"', h)
+        self.assertIn('@@SIZES_JS@@', h)
+        self.assertEqual(p.items(), [('Q1', 'T'), ('ALL', 'General notes')])  # the sprites are not page items in a question
+        with self.assertRaises(SystemExit) as e:
+            p.sizes('again')
+        self.assertIn('one size lineup', str(e.exception))
+
     def test_question_pickers_refuse_what_the_card_would(self):
         def q(state='ideation'):
             p = Page('X', round=1, assets=self.dir, app_css=False)
@@ -579,7 +599,7 @@ class Builder(unittest.TestCase):
             (lambda: (lambda b: (b.row('answer', 'X', [('R1', 'a')]), b.row('answer', 'X', [('R2', 'a')])))(q()[1]), 'once'),
             (lambda: q()[1].range('g', 'G', 0, 1, 0.1, 'u', 2), 'lie between'),
             (lambda: q()[1].view('v', 'V', [('a', 'A')], picked='b'), 'picked one of their ids'),
-            (lambda: q()[1].tool(None), 'p.mixer() or p.costs()'),
+            (lambda: q()[1].tool(None), 'p.mixer(), p.costs() or p.sizes()'),
             (lambda: Page('X', round=1).question('Q1', 'T', 'closed', why='w').row('k', 'K', [('1', 'a')]), 'goes in an open question'),
             (lambda: Page('X', round=1).question('Q1', 'T', 'ideation', parts=[('K1', 'a', 'b')]), "a polishing answer's"),
             (lambda: Page('X', round=1).question('Q1', 'T', 'ideation', shown='x' * 241), 'up to 240'),
