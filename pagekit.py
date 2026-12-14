@@ -226,6 +226,7 @@ QDID = {'MOVED TO POLISHING': ('polishing', 'ideation'), 'STAYS IN IDEATION': ('
         'BACK TO IDEATION': ('ideation', 'polishing')}
 # A polishing preview's capture record (<picture>.real.json, written by the capture step, never typed): its kinds and
 # the stamp each puts under the picture, kind only (Mark's G4, r1044).
+VIDEO_EXTS = ('mp4', 'webm')  # a polishing preview shot with one of these is a film (build.py's VIDEO)
 QKINDS = {'game-render': '✓ GAME RENDER', 'game-film': '✓ GAME FILM', 'page-capture': '✓ REAL PAGE CAPTURE'}
 
 
@@ -256,7 +257,7 @@ class Page:
         self.sounds_, self.sound_el = {}, None
         self.videos_, self.video_el = {}, None
         self.store_ = None
-        self.picnames_ = {}  # each picture's spec -> its uploaded name under files/, once bundle() ran
+        self.picnames_ = {}  # each picture's spec (a film's path) -> its uploaded name under files/, once bundle() ran
 
     # ---- where things go
     @property
@@ -773,7 +774,8 @@ class Page:
         """One picture of the polishing question above it: the real look of answer (its id) with the finer choices
         in when ({choice id: option id}); either left out means any. The preview shows the picture made for what is
         lit, else the one closest to it. shot is a render or capture; or real UI as an idea draws it: ui markup from
-        the app's own classes over the still screen, draw animating it. A shot with a capture record beside it
+        the app's own classes over the still screen, draw animating it. A shot that is a film (.mp4, .webm) plays
+        looping and muted in place of a picture. A shot with a capture record beside it
         (<shot>.real.json, which the capture step writes: macq.py fetch, the page-capture helper) gets the stamp
         under it naming its kind, and meta() carries the record; with none it has no stamp, and the board refuses it."""
         if cap is not None:
@@ -791,7 +793,11 @@ class Page:
                 raise SystemExit(f'preview of {q["id"]}: {k}={v} is not one of its finer choices')
             cond.append(f'{k}={v}')
         rec = None
-        if shot:
+        if shot and Path(shot).suffix.lower().lstrip('.') in VIDEO_EXTS:
+            build_media_type(shot, video=True)
+            node, rec = el('video', src=raw(f'@@VID:{shot}@@'), autoplay=True, loop=True, muted=True, playsinline=True,
+                           aria_label=f'{q["id"]} {" ".join(cond)}'), self._record(shot)
+        elif shot:
             node, rec = img(shot, alt=f'{q["id"]} {" ".join(cond)}'), self._record(shot)
         elif ui or draw:
             node = self._screen(q, draw or '', ui, screen, size, view, q['id'])
@@ -1195,6 +1201,7 @@ class Page:
             if len(data) > FILE_MAX:
                 raise SystemExit(f'{path} is {len(data) // 1024} KB, over the board\'s {FILE_MAX // 1024} KB a file')
             files[name] = data
+            self.picnames_[str(path)] = name
             return f'files/{name}'
 
         text = build.expand(self.render(hosted=True), self.assets / 'page.html', self.assets, addons, img=picture,

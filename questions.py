@@ -18,8 +18,8 @@ p.lede('EDIT: one paragraph on what this prototype settles. Each question below 
 p.question('Q1', 'Where does the speed readout sit?', 'finalized', answers=[('A2', 'A strip along the bottom')],
            art='shots/a2.png')
 
-# EDIT: a polishing question: the answers it was narrowed to, its finer choices, and a real render per combination,
-# each with the capture record the capture step wrote beside it. did= says what the thread did with his last press.
+# EDIT: a polishing question: the answers it was narrowed to, its finer choices, and a real render or film (.mp4,
+# played looping) per combination, each with the capture record the capture step wrote beside it. did= says what the thread did with his last press.
 p.question('Q2', 'Does the flame read at speed?', 'polishing', why='The preview on the left, every choice beside it.',
            did=('MOVED TO POLISHING', 'You answered with B1 and B2 and left no note.'), new=True,
            answers=[('B1', 'Flame stretches with speed'), ('B2', 'A stream, not puffs')],
@@ -27,7 +27,7 @@ p.question('Q2', 'Does the flame read at speed?', 'polishing', why='The preview 
                     ('core', 'CORE', [('white', 'white'), ('blue', 'blue')])])
 for a in ('B1', 'B2'):
     for n in ('1', '2'):
-        p.preview(f'shots/{a.lower()}-{n}.png', answer=a, when={'len': n})
+        p.preview(f'shots/{a.lower()}-{n}.{"mp4" if (a, n) == ("B2", "2") else "png"}', answer=a, when={'len': n})
 
 # EDIT: an ideation question: TODAY, then three to five quick options drawn in code.
 p.question('Q3', 'How does the flame show a turn?', 'ideation', why='Read the turn at a glance, without a readout.',
