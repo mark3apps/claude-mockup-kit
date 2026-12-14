@@ -792,7 +792,14 @@ async function hosted(frameDoc, out, settle) {
       for (const t of tall) errs.push(`wide: a picture is taller than the ${await f.evaluate(() => innerHeight)} px frame: ${t}`);
       errs.push(...await pitchErrors(f, 'wide'));
     });
-    await run(390, 728, 'phone');
+    // A phone stacks a polishing question's preview over its choices: a rule for a side with a slider once kept two
+    // columns there and squeezed the preview to 70 px.
+    await run(390, 728, 'phone', async (p, f) => {
+      const thin = await f.evaluate(() => [...document.querySelectorAll('.kqside:not([hidden])')].filter(s => s.getClientRects().length)
+        .filter(s => [...s.children].some(c => c.getClientRects().length && c.getBoundingClientRect().width < s.getBoundingClientRect().width * .8))
+        .map(s => s.closest('.kqb[data-q]')?.dataset.q || '?'));
+      if (thin.length) errs.push(`phone: a polishing question's preview and choices sit side by side: ${thin.join(', ')}`);
+    });
   } finally {
     await b.close();
     srv.close();

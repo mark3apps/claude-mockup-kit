@@ -578,7 +578,7 @@ html:not(.khosted) .kqwords .mic { display: none; }
   .kqans .kqseg { display: grid; } .kqans .kqseg button { text-align: left; }
 }
 @media (max-width: 719px) { .kqlive-ans > .kqans { order: -1; } }
-.kqside:has(.kqrng) { grid-template-columns: minmax(0, 1fr) 330px; }
+@media (min-width: 701px) { .kqside:has(.kqrng) { grid-template-columns: minmax(0, 1fr) 330px; } }  /* a phone stacks it as any polishing side */
 .kqrange { display: grid; gap: 0; }
 .kqrange input { width: 100%; margin: 4px 0 0; accent-color: var(--k-gold); }
 .kqrtick { position: relative; display: block; height: 7px; margin-top: -3px; }
