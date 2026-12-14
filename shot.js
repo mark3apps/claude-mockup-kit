@@ -161,6 +161,23 @@ async function questionErrors(f, p) {
     if (p) { const m = ((await last('state')).questions || []).find(x => x.id === open1[0]); if (!m || !m.close) errs.push(`${open1[0]}'s Close question did not reach the shell`); }
     await f.click(`${sel} > .kqrow [data-qclose]`); await f.waitForTimeout(100);
   }
+  // A question the thread suggests closing (r1095): folded with Close question lit; Keep open unfolds it and says keep.
+  const sugq = await f.evaluate(() => document.querySelector('.kqb[data-qsuggest]')?.dataset.q);
+  if (sugq) {
+    const sel = `.kqb[data-q="${sugq}"]`;
+    const look = () => f.evaluate(s => { const b = document.querySelector(s); return { fold: b.classList.contains('kqfold'), say: b.querySelector(':scope > .kqrow .read').textContent,
+      btn: b.querySelector(':scope > .kqrow [data-qclose]').textContent, why: !!b.querySelector(':scope > .kqsugl')?.getClientRects().length,
+      hid: [...b.children].filter(x => !x.matches('.qhd, h3, .kqsugl, .kqrow')).every(x => !x.getClientRects().length) }; }, sel);
+    let l = await look();
+    if (!l.fold || !l.hid || !l.why || !/as the thread suggests/.test(l.say) || l.btn !== 'Keep open') errs.push(`${sugq}, suggested for closing, is not folded to its line with Keep open (${JSON.stringify(l)})`);
+    if (p) { const m = ((await last('state')).questions || []).find(x => x.id === sugq); if (!m || !m.close || m.close.suggested !== true || m.keep) errs.push(`${sugq}'s suggested close did not reach the shell (${JSON.stringify(m)})`); }
+    await f.click(`${sel} > .kqrow [data-qclose]`); await f.waitForTimeout(150);
+    l = await look();
+    if (l.fold || l.hid || l.btn !== 'Close question') errs.push(`Keep open on ${sugq} did not unfold it (${JSON.stringify(l)})`);
+    if (p) { const m = ((await last('state')).questions || []).find(x => x.id === sugq); if (!m || m.close || m.keep !== true) errs.push(`${sugq}'s Keep open did not reach the shell as keep (${JSON.stringify(m)})`); }
+    await f.click(`${sel} > .kqrow [data-qclose]`); await f.waitForTimeout(150);
+    if (!(await look()).fold) errs.push(`Close question on ${sugq} after Keep open did not fold it again`);
+  }
   const stamps = await f.evaluate(() => [...document.querySelectorAll('.kqprev')].map(x => [x.dataset.qkind || '', x.querySelector('.kqstamp')?.textContent || '']));
   stamps.forEach(([k, t]) => { if (!!k !== !!t || (k && !/^✓ [A-Z ]+$/.test(t))) errs.push(`a preview's stamp does not follow its capture record (${k}: ${t})`); });
   if (!p) {

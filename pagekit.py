@@ -651,7 +651,7 @@ class Page:
 
     # ---- questions (README: Questions)
     def question(self, id, title, state, why=None, answers=(), picked=None, choices=(), art=None, screen=None,
-                 size='1440x900', view=None, did=None, new=False):
+                 size='1440x900', view=None, did=None, new=False, suggest_close=None):
         """One question the prototype settles, in its state on the card (r1021): the thread never moves a state
         itself, it builds each question as the board holds it. id is Q1, Q2... as the card numbers them; title is
         what Mark decides.
@@ -666,7 +666,10 @@ class Page:
         screen, size and view are an ideation question's still of today, as group() takes them.
         did is the thread's move on an open question since the last round, (head, why): head MOVED TO POLISHING,
         STAYS IN IDEATION or BACK TO IDEATION, why one sentence in Mark's terms; the line under the title says it,
-        with Not what I meant. new draws the NEW chip (the board also marks it, from what changed since last round)."""
+        with Not what I meant. new draws the NEW chip (the board also marks it, from what changed since last round).
+        suggest_close is the thread's proposal to close an open question that went out of date, one sentence of why in
+        Mark's terms: the question stays at its state, folded to one line with Keep open, and his CONTINUE closes it
+        unless he keeps it (r1095)."""
         if self.phase:
             raise SystemExit('a page with questions has no phase: drop phase= (README: Questions)')
         if self.groups_:
@@ -702,9 +705,17 @@ class Page:
             if not str(dwhy or '').strip():
                 raise SystemExit(f'question {id} did: one sentence of why, in Mark\'s terms')
             did = {'head': head, 'why': str(dwhy).strip()}
+        if suggest_close is not None:
+            suggest_close = str(suggest_close).strip()
+            if not suggest_close:
+                raise SystemExit(f'question {id} suggest_close: one sentence of why it is out of date, in Mark\'s terms')
+            if state not in ('ideation', 'polishing'):
+                raise SystemExit(f'question {id} is {state}: suggest_close is for an open question')
+            if did:
+                raise SystemExit(f'question {id}: suggest_close takes no did= (a question you suggest closing makes no move)')
         q = {'id': id, 'title': title, 'state': state, 'answers': answers, 'picked': [], 'choices': chs,
              'ideas': 0, 'previews': 0, 'prevs_': [], 'screen': screen, 'size': size, 'view': view, 'host': self.here,
-             'did': did, 'new': bool(new)}
+             'did': did, 'new': bool(new), 'suggest': suggest_close}
         word = QSTATES[state]
         mark = lambda: el('i', cls=f'qg q-{state}')
         newchip = lambda: el('i', 'NEW', cls='qnew') if new else None
@@ -735,7 +746,10 @@ class Page:
             return q['el']
         head = el('div', el('span', mark(), word, cls=f'qst q-{state}'), newchip(), el('span', cls='qmeta'), cls='qhd')
         sec = self.add(el('section', head, el('h3', el('b', id, cls='kq'), title), cls=f'kqb q-{state}', id=f'kq-{id}',
-                          data_q=id, data_qstate=state, data_item=id, data_name=title, data_asks=''))
+                          data_q=id, data_qstate=state, data_item=id, data_name=title, data_asks='',
+                          data_qsuggest=suggest_close))
+        if suggest_close:
+            sec.add(el('p', el('b', 'THREAD SUGGESTS CLOSING'), el('span', suggest_close, cls='w'), cls='kqsugl'))
         if did:
             sec.add(el('div', el('b', did['head']), el('span', did['why'], cls='w'),
                        el('button', 'Not what I meant', cls='qback', type='button', data_qback=QDID[did['head']][1]),
@@ -868,14 +882,16 @@ class Page:
         picked and choices, each as the card stores it; a polishing question's previews, each {file (its uploaded name
         under files/, once bundle() ran), src (the shot as given to preview()), answer, when, kind, sha256, by, t} from
         its capture record (kind None with no record; sha256 is the source shot's, as the record has it, since the
-        upload re-encodes pictures); did and new where given (r1043 contract)."""
+        upload re-encodes pictures); did and new where given (r1043 contract); suggest_close, the thread's why, where
+        given (r1095)."""
         return [{'id': q['id'], 'title': q['title'], 'state': q['state'],
                  'answers': [{'id': a, 'name': n} for a, n in q['answers']], 'picked': list(q['picked']),
                  'choices': [{'id': c['id'], 'title': c['title'], 'options': [{'id': o, 'name': n} for o, n in c['options']],
                               'picked': c['picked']} for c in q['choices']],
                  **({'previews': [{'file': self.picnames_.get(v['src']) if v['src'] else None, **v} for v in q['prevs_']]}
                     if q['state'] == 'polishing' else {}),
-                 **({'did': q['did']} if q['did'] else {}), **({'new': True} if q['new'] else {})} for q in self.qs_]
+                 **({'did': q['did']} if q['did'] else {}), **({'new': True} if q['new'] else {}),
+                 **({'suggest_close': q['suggest']} if q['suggest'] else {})} for q in self.qs_]
 
     def kept(self, kept, dropped=(), notes='', rounds=None):
         """The KEPT FROM IDEAS box under the POLISH bar, on every Polish round: kept and dropped are
