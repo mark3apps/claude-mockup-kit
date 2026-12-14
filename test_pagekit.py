@@ -516,6 +516,62 @@ class Builder(unittest.TestCase):
         self.assertEqual([lab for lab, _ in p.items()], ['Q2', 'Q3', 'C1', 'C2', 'C3', 'ALL'])  # open questions take notes
         self.assertNotIn('questions', self.page().meta())
 
+    def record(self, name='shot.png', kind='game-render', sha=None):
+        data = (self.dir / name).read_bytes()
+        (self.dir / f'{name}.real.json').write_text(json.dumps({'kind': kind, 'sha256': sha or __import__('hashlib').sha256(data).hexdigest(),
+                                                                'by': 'mj-1', 't': 5}))
+
+    def test_did_line_new_chip_and_stamp(self):
+        # r1043: the thread's move says itself under the title with Not what I meant, NEW marks a change, and a
+        # polishing preview's stamp comes from its capture record, kind only
+        self.record()
+        Image.new('RGB', (64, 40), (0, 0, 0)).save(self.dir / 'bare.png')
+        p = Page('X', round=2, assets=self.dir, app_css=False)
+        p.question('Q1', 'T', 'polishing', answers=[('A1', 'a')], did=('MOVED TO POLISHING', 'You answered A1.'), new=True)
+        p.preview('shot.png', answer='A1')
+        p.preview('bare.png', answer='A1')
+        h = p.render()
+        self.assertIn('<b>MOVED TO POLISHING</b><span class="w">You answered A1.</span>', h)
+        self.assertIn('data-qback="ideation"', h)
+        self.assertEqual(h.count('<i class="qnew">NEW</i>'), 2)  # the header and the chips up top
+        self.assertEqual(h.count('class="kqstamp"'), 1)
+        self.assertIn('✓ GAME RENDER', h)
+        self.assertNotIn('REAL GAME RENDER', h)
+        out = self.dir / 'hosted'
+        p.bundle(out)
+        q = json.loads((out / 'page.json').read_text())['questions'][0]
+        self.assertEqual(q['did'], {'head': 'MOVED TO POLISHING', 'why': 'You answered A1.'})
+        self.assertTrue(q['new'])
+        stamped, bare = q['previews']
+        self.assertEqual((stamped['src'], stamped['kind'], stamped['by'], stamped['t']), ('shot.png', 'game-render', 'mj-1', 5))
+        self.assertEqual(stamped['sha256'], __import__('hashlib').sha256((self.dir / 'shot.png').read_bytes()).hexdigest())
+        self.assertTrue((out / 'files' / stamped['file']).is_file())
+        self.assertIsNone(bare['kind'])
+
+    def test_previews_refuse_cap_and_a_record_of_another_picture(self):
+        p = Page('X', round=1, assets=self.dir, app_css=False)
+        p.question('Q1', 'T', 'polishing', answers=[('A1', 'a')])
+        with self.assertRaises(SystemExit) as e:
+            p.preview('shot.png', cap='REAL GAME RENDER')
+        self.assertIn('capture record', str(e.exception))
+        self.record(sha='0' * 64)
+        with self.assertRaises(SystemExit) as e:
+            p.preview('shot.png')
+        self.assertIn('records another picture', str(e.exception))
+        self.record(kind='typed')
+        with self.assertRaises(SystemExit):
+            p.preview('shot.png')
+
+    def test_did_refuses_a_move_the_state_does_not_show(self):
+        for state, did, words in (('ideation', ('MOVED TO POLISHING', 'w'), 'leaves it in polishing'),
+                                  ('polishing', ('MOVED', 'w'), 'head is one of'),
+                                  ('ideation', ('STAYS IN IDEATION', ''), 'one sentence'),
+                                  ('closed', ('STAYS IN IDEATION', 'w'), 'leaves it in ideation')):
+            p = Page('X', round=1, assets=self.dir, app_css=False)
+            with self.assertRaises(SystemExit, msg=words) as e:
+                p.question('Q1', 'T', state, why='w', answers=[('A1', 'a')] if state == 'polishing' else (), did=did)
+            self.assertIn(words, str(e.exception))
+
     def test_questions_refuse_what_the_card_would(self):
         def page():
             return Page('X', round=1, assets=self.dir, app_css=False)

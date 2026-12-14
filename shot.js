@@ -81,9 +81,12 @@ async function phaseErrors(f) {
 }
 
 // A page of questions (README: Questions): an ideation question's chip pressed twice ends in POLISH and its count
-// says so, TODAY never does; a polishing question's options light and its preview and words follow them; standalone
-// the bar shows the question in view. Hosted (p is the shell's page): the state message carries questions and q, the
-// in-page Reopen and Add a question reach the shell as act, and the shell's goto, sent and restore questions go through.
+// says so, TODAY never does, and ANSWER lights dashed under it; a polishing question's options light, its preview and
+// words follow them and its row lights BUILD once touched; a button pressed goes solid; Not what I meant and Close
+// question open their words; a stamped preview names its kind; standalone the round's bar counts what is answered,
+// checks first and opens its list. Hosted (p is the shell's page): the state message carries questions (btn, lit,
+// touched, back, close) and q, Reopen and Add a question reach the shell as act until it says round, then ride in the
+// state (reopen, adds), and the shell's goto, sent and restore (presses, NEW) go through.
 async function questionErrors(f, p) {
   const errs = [];
   const ids = await f.evaluate(() => [...document.querySelectorAll('.kqb[data-q]')].map(b => [b.dataset.q, b.dataset.qstate]));
@@ -99,9 +102,12 @@ async function questionErrors(f, p) {
     const got = await f.evaluate(([s, o]) => ({ tag: document.querySelector(`${s} .kishow[data-qpick="${o}"] .kqtag`)?.textContent,
       shown: document.querySelector(`${s}`).dataset.shown, count: document.querySelector(`${s} .kqcount`)?.textContent }), [sel, opt]);
     if (got.tag !== 'POLISH' || got.shown !== opt || !/^1 to polish/.test(got.count || '')) errs.push(`pressing ${q}'s ${opt} twice did not pick it for polishing (${JSON.stringify(got)})`);
+    const lit = await f.evaluate(s => [...document.querySelectorAll(`${s} > .kqrow [data-qbtn]`)].map(x => x.dataset.qbtn + (x.classList.contains('sug') ? ':sug' : x.classList.contains('on') ? ':on' : '')).join(' '), sel);
+    if (lit !== 'ideate answer:sug') errs.push(`${q} with an option picked does not light ANSWER dashed under it (${lit})`);
     if (p) {
       const s = await last('state'), mine = s && (s.questions || []).find(x => x.id === q);
-      if (!mine || !mine.picked.includes(opt) || !s.summary.split(' · ').some(x => x.startsWith(`${q} polish ${opt}`))) errs.push(`${q}'s pick did not reach the shell (${s && JSON.stringify(s.questions)})`);
+      if (!mine || !mine.picked.includes(opt) || mine.btn !== 'answer' || mine.lit !== 'suggested' || mine.touched !== true
+        || !s.summary.split(' · ').some(x => x.startsWith(`${q} ANSWER ${opt}`))) errs.push(`${q}'s pick and its ANSWER did not reach the shell (${s && JSON.stringify(mine)} ${s && s.summary})`);
       await p.evaluate(([x, o]) => window.tell({ type: 'restore', state: {}, notes: {}, questions: [{ id: x, picked: [] }] }), [q, opt]); await p.waitForTimeout(200);
       const back = await last('state');
       if ((back.questions.find(x => x.id === q) || {}).picked?.length) errs.push(`the shell's restore did not put back ${q}'s picks`);
@@ -117,13 +123,52 @@ async function questionErrors(f, p) {
       const now = await f.evaluate(s => ({ line: document.querySelector(`${s} .kqshow`)?.textContent, lit: document.querySelector(`${s} [data-shot-q]`).getAttribute('aria-pressed'),
         shown: document.querySelectorAll(`${s} .kqprev.kshown`).length }), sel);
       if (now.lit !== 'true' || now.line === before || now.shown !== 1) errs.push(`a finer choice on ${q} did not light, change the words under the preview, or show one preview (${JSON.stringify(now)})`);
-      if (p) { const s = await last('state'); if (!s || !(s.questions || []).some(x => x.id === q && x.picked.length === 1)) errs.push(`${q}'s lit answer did not reach the shell`); }
+      if (p) { const s = await last('state'); if (!s || !(s.questions || []).some(x => x.id === q && x.picked.length === 1 && x.btn === 'build' && x.lit === 'suggested')) errs.push(`${q}'s lit answer and its BUILD did not reach the shell`); }
     }
+    await f.click(`${sel} > .kqrow [data-qbtn="polish"]`); await f.waitForTimeout(150);
+    const solid = await f.evaluate(s => document.querySelector(`${s} > .kqrow [data-qbtn="polish"]`).classList.contains('on'), sel);
+    if (!solid) errs.push(`pressing POLISH MORE on ${q} did not make it solid`);
+    if (p) { const m = ((await last('state')).questions || []).find(x => x.id === q); if (!m || m.btn !== 'polish' || m.lit !== 'pressed') errs.push(`${q}'s pressed POLISH MORE did not reach the shell (${JSON.stringify(m)})`); }
+    await f.click(`${sel} > .kqrow [data-qbtn="polish"]`); await f.waitForTimeout(100);
   }
+  // Not what I meant puts the question back here and opens its words; pressed again it keeps the thread's move.
+  const did = await f.evaluate(() => document.querySelector('.kqb[data-q] > .kqdid [data-qback]')?.closest('.kqb').dataset.q);
+  if (did) {
+    const sel = `.kqb[data-q="${did}"]`;
+    await f.click(`${sel} > .kqdid [data-qback]`); await f.waitForTimeout(150);
+    await f.fill(`${sel} > .kqwords.back textarea`, 'Keep it in ideas'); await f.waitForTimeout(150);
+    const b = await f.evaluate(s => ({ back: document.querySelector(s).classList.contains('kqback'), btns: document.querySelector(`${s} > .kqrow .btns`).hidden,
+      chip: document.querySelector(`${s} > .qhd > .qst`).textContent, prev: document.querySelector(`${s} > .kqdid [data-qback]`).dataset.qback }), sel);
+    if (!b.back || !b.btns || b.chip.toLowerCase() !== b.prev) errs.push(`Not what I meant on ${did} did not show it back where it was (${JSON.stringify(b)})`);
+    if (p) { const m = ((await last('state')).questions || []).find(x => x.id === did); if (!m || !m.back || m.back.text !== 'Keep it in ideas' || m.btn !== null) errs.push(`${did}'s Not what I meant did not reach the shell (${JSON.stringify(m)})`); }
+    await f.click(`${sel} > .kqdid [data-qback]`); await f.waitForTimeout(100);
+    if (await f.evaluate(s => document.querySelector(s).classList.contains('kqback'), sel)) errs.push(`pressing Keep it on ${did} did not undo Not what I meant`);
+  }
+  const open1 = ids.find(([, s]) => s === 'ideation' || s === 'polishing');
+  if (open1) {
+    const sel = `.kqb[data-q="${open1[0]}"]`;
+    await f.click(`${sel} > .kqrow [data-qclose]`); await f.waitForTimeout(150);
+    const c = await f.evaluate(s => ({ words: !document.querySelector(`${s} > .kqwords.close`).hidden, say: document.querySelector(`${s} > .kqrow .read`).textContent }), sel);
+    if (!c.words || !/closes with CONTINUE/.test(c.say)) errs.push(`Close question on ${open1[0]} did not open its words (${JSON.stringify(c)})`);
+    if (p) { const m = ((await last('state')).questions || []).find(x => x.id === open1[0]); if (!m || !m.close) errs.push(`${open1[0]}'s Close question did not reach the shell`); }
+    await f.click(`${sel} > .kqrow [data-qclose]`); await f.waitForTimeout(100);
+  }
+  const stamps = await f.evaluate(() => [...document.querySelectorAll('.kqprev')].map(x => [x.dataset.qkind || '', x.querySelector('.kqstamp')?.textContent || '']));
+  stamps.forEach(([k, t]) => { if (!!k !== !!t || (k && !/^✓ [A-Z ]+$/.test(t))) errs.push(`a preview's stamp does not follow its capture record (${k}: ${t})`); });
   if (!p) {
     const bar = await f.evaluate(() => ({ bar: !!document.querySelector('.kqbar'), sum: document.querySelector('.kqbar .sum')?.textContent || '' }));
     if (!bar.bar) errs.push('a page of questions without its bar standalone');
-    else if (ids.some(([, s]) => s === 'ideation' || s === 'polishing') && !/ of \d+ open/.test(bar.sum)) errs.push(`the bar does not name the question in view (${bar.sum})`);
+    else if (ids.some(([, s]) => s === 'ideation' || s === 'polishing')) {
+      if (!/^\d+ of \d+ answered/.test(bar.sum)) errs.push(`the bar does not count what is answered (${bar.sum})`);
+      await f.click('.kqbar [data-qpeek]'); await f.waitForTimeout(100);
+      const n = await f.evaluate(() => document.querySelector('.kqpeek').hidden ? -1 : document.querySelectorAll('.kqpeek .pline').length);
+      if (n !== ids.filter(([, s]) => s === 'ideation' || s === 'polishing').length) errs.push(`the bar's arrow did not open one line per open question (${n})`);
+      await f.click('.kqbar [data-qpeek]');
+      if (/still to answer/.test(bar.sum)) {
+        await f.click('.kqbar [data-qbar="continue"]'); await f.waitForTimeout(100);
+        if (!(await f.evaluate(() => document.querySelector('.kqbar .sum').classList.contains('warn')))) errs.push('CONTINUE with a question not answered did not check first');
+      }
+    }
     return errs;
   }
   if (await f.evaluate(() => { const b = document.querySelector('.kqbar'); return !!(b && b.getClientRects().length); })) errs.push('the kit draws its own bar on the board: the board draws it');
@@ -149,6 +194,30 @@ async function questionErrors(f, p) {
     await add.fill('Does it need a sound?'); await f.click('[data-qact="add"]'); await p.waitForTimeout(150);
     const m = await last('act');
     if (!m || m.act !== 'add' || m.text !== 'Does it need a sound?') errs.push('Add a question did not reach the shell');
+  }
+  // The round's board: Reopen and Add a question wait on the page and ride in the state message.
+  await p.evaluate(() => window.tell({ type: 'round' })); await p.waitForTimeout(150);
+  const acts = (await p.evaluate(() => window.got.filter(m => m.type === 'act').length));
+  const re2 = await f.$('.qline [data-qact="reopen"]:not([disabled])');
+  if (re2) {
+    const id = await re2.evaluate(x => x.closest('[data-q]').dataset.q);
+    await re2.click(); await p.waitForTimeout(150);
+    const m = ((await last('state')).questions || []).find(x => x.id === id);
+    if (!m || m.reopen !== true || !m.btn) errs.push(`Reopen on the round's board did not ride in the state with a button (${JSON.stringify(m)})`);
+  }
+  if (add) {
+    await add.fill('Is it loud enough?'); await f.click('[data-qact="add"]'); await p.waitForTimeout(150);
+    const s = await last('state');
+    if (!(s.adds || []).includes('Is it loud enough?') || !(await f.$('.kqpending'))) errs.push(`Add a question on the round's board did not wait on the page (${JSON.stringify(s.adds)})`);
+  }
+  if ((await p.evaluate(() => window.got.filter(m => m.type === 'act').length)) !== acts) errs.push('the page sent act on the round\'s board');
+  if (open.length) {
+    const q = open[0];
+    const pressed = await f.evaluate(x => [...document.querySelectorAll(`.kqb[data-q="${x}"] > .kqrow [data-qbtn]`)].map(b => b.dataset.qbtn)[0], q);
+    await p.evaluate(([x, k]) => window.tell({ type: 'restore', state: {}, notes: {}, questions: [{ id: x, btn: k, lit: 'pressed', new: true }] }), [q, pressed]); await p.waitForTimeout(200);
+    const m = ((await last('state')).questions || []).find(x => x.id === q);
+    if (!m || m.btn !== pressed || m.lit !== 'pressed') errs.push(`the shell's restore did not put back ${q}'s pressed ${pressed} (${JSON.stringify(m)})`);
+    if (!(await f.evaluate(x => document.querySelector(`.kqb[data-q="${x}"] .qnew`), q))) errs.push(`the shell's restore new: true did not mark ${q} NEW`);
   }
   return errs;
 }

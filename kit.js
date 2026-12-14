@@ -809,10 +809,10 @@
   // ---- hosted on the board. The page runs in a sandboxed frame (no same origin, no storage) and
   // talks to the board's shell only by postMessage (README: Hosted pages has every message):
   //   to the shell   ready {v, title, round, items}, state {picks, state, notes, parts, summary,
-  //                  picked, total, focus, questions, q}, ask {item, name, ask, words, text}, mic {item, key},
-  //                  key {key}, act {q, act, text}
-  //   from the shell restore {state, notes, parts, questions}, note {item, text}, listen {item|null}, mic {why},
-  //                  asked {item, ask}, goto {q}, sent {q, act, say}. parts: each Mock.hostPart component's own state.
+  //                  picked, total, focus, questions, q, adds}, ask {item, name, ask, words, text}, mic {item, key},
+  //                  key {key}, act {q, act, text} (only until round)
+  //   from the shell restore {state, notes, parts, questions, adds}, note {item, text}, listen {item|null}, mic {why},
+  //                  asked {item, ask}, goto {q}, sent {q, act, say}, round. parts: each Mock.hostPart component's own state.
   const notes = {};
   const hostParts = {};
   let lastItem = null;
@@ -820,7 +820,7 @@
   const roundOf = () => document.querySelector('.round[data-round]')?.dataset.round || document.querySelector('meta[name="mock-round"]')?.content || null;
   const labelled = () => $$('[data-item]').filter(it => it.dataset.item);
   const hostItems = () => labelled().map(it => ({ label: it.dataset.item, name: itemName(it) }));
-  const noteOf = label => document.querySelector(`.knline [data-note="${CSS.escape(label)}"]`);
+  const noteOf = label => document.querySelector(`.knline [data-note="${CSS.escape(label)}"], .kqwords [data-note="${CSS.escape(label)}"]`);
   // Dictation writes into the note being typed in; with none, the item last picked on; else the first.
   function noteItem() {
     const f = document.activeElement;
@@ -835,6 +835,8 @@
     if (ta.value !== (notes[label] || '')) { ta.value = notes[label] || ''; fitNote(ta); }
     ta.closest('.ninp').classList.toggle('has', !!ta.value.trim());
   }
+  // An open question's row of buttons stays its last line, under the note line put after it.
+  const qRowLast = it => { const r = it.matches('.kqb') && it.querySelector(':scope > .kqrow'); if (r) it.append(r, ...it.querySelectorAll(':scope > .kqwords.close')); };
   // One note line under each labelled item: under a pitch's pick row, at the end of a note card, or
   // in a row of its own under a table row. Components that redraw their rows get them back here.
   function wireNotes() {
@@ -867,6 +869,7 @@
         const td = document.createElement('td'); td.colSpan = it.children.length; td.append(line); tr.append(td);
         it.after(tr);
       } else (it.querySelector(':scope > .body') || it).append(line);
+      qRowLast(it);
       showNote(label);
     });
   }
@@ -893,13 +896,15 @@
       total++; if (w) picked++;
       line.push(`${pt.label} ${w || 'not changed yet'}`);
     });
-    // Each open question counts once: picked once an ideation question has an option to polish, a polishing one always.
-    qOpen().forEach(b => { const w = qSay(b.dataset.q); total++; if (w) picked++; line.push(`${b.dataset.q} ${w || 'nothing picked yet'}`); });
+    // Each open question counts once, answered once it has a button lit (or Not what I meant, or Close question); a
+    // question reopened on the page counts as open.
+    qLive().forEach(b => { const w = qSay(b.dataset.q); total++; if (w) picked++; line.push(`${b.dataset.q} ${w || 'not answered yet'}`); });
+    qAdds.forEach(t => line.push(`add a question: "${t}"`));
     const s = {};
     pickers().forEach(p => { s[p.key] = state[p.key]; });
-    const said = Object.fromEntries(Object.entries(notes).filter(([, v]) => v.trim()));
+    const said = Object.fromEntries(Object.entries(notes).filter(([k, v]) => v.trim() && !k.includes(':')));
     const out = { picks: picksText(), state: s, notes: said, parts, summary: line.join(' · '), picked, total, focus: noteItem() };
-    if (qBlocks().length) Object.assign(out, { questions: qState(), q: qFocus });
+    if (qBlocks().length) Object.assign(out, { questions: qState(), q: qFocus, adds: [...qAdds] });
     return out;
   }
   let tellT = 0;
@@ -943,19 +948,23 @@
         });
         Object.entries(d.notes || {}).forEach(([l, v]) => { if (typeof v === 'string') notes[l] = v; });
         Object.entries(d.parts || {}).forEach(([n, v]) => { try { hostParts[n]?.set(v); } catch (err) { /* a part the page no longer has */ } });
-        qRestore(d.questions);
+        qRestore(d.questions, d.adds);
         render('restore');
         labelled().forEach(it => showNote(it.dataset.item));
       } else if (d.type === 'note' && typeof d.text === 'string' && d.item) {
-        notes[d.item] = d.text; lastItem = d.item; showNote(d.item); tellShell();
+        notes[d.item] = d.text; lastItem = d.item; showNote(d.item);
+        const qid = String(d.item).split(':')[0];
+        if (qs[qid]) qChanged(qid); else tellShell();
       } else if (d.type === 'listen') {
-        $$('.knline .ninp').forEach(b => {
+        $$('.knline .ninp, .kqwords .ninp').forEach(b => {
           const on = !!d.item && b.querySelector('[data-note]').dataset.note === d.item;
           b.classList.toggle('live', on); b.querySelector('.mic').classList.toggle('on', on);
         });
         if (d.item) noteOf(d.item)?.closest('.knline').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       } else if (d.type === 'mic') {
-        $$('.knline .mic').forEach(m => { m.classList.toggle('off', !!d.why); m.title = d.why || 'Dictate (⌘D)'; });
+        $$('.knline .mic, .kqwords .mic').forEach(m => { m.classList.toggle('off', !!d.why); m.title = d.why || 'Dictate (⌘D)'; });
+      } else if (d.type === 'round') {
+        qRound = true; Object.keys(qs).forEach(qDraw); qAddsDraw();
       } else if (d.type === 'goto' && d.q) {
         qGoto(String(d.q));
       } else if (d.type === 'sent' && d.q) {
@@ -1217,26 +1226,49 @@
     });
   }
 
-  // ---- questions (README: Questions; r1021). Each .kqb[data-q] is one question in its state on the card. An
+  // ---- questions (README: Questions; r1021, r1043). Each .kqb[data-q] is one question in its state on the card. An
   // ideation question's option chips end in POLISH (picked) or drop: pressing a chip shows it, pressing the one on
   // show picks or unpicks it, and TODAY is shown, never picked. A polishing question lights one answer and one option
-  // per finer choice; its preview shows the picture made for what is lit. Hosted, the board's bar acts on the question
-  // in view (state.q); standalone the kit draws that bar itself, and its buttons only say what they would send.
+  // per finer choice; its preview shows the picture made for what is lit. Under each open question one row of buttons
+  // says what Mark wants of it (IDEATE MORE / ANSWER, or IDEATE / POLISH MORE / BUILD): the likely one lit dashed from
+  // his picks, solid once pressed. Nothing leaves the page until the round's one CONTINUE: hosted the board's bar sends
+  // it from the state message; standalone the kit draws that bar itself, and it only says what it would send.
   const QW = { ideation: 'Ideation', polishing: 'Polishing', finalized: 'Finalized', closed: 'Closed' };
+  const QBTN = { ideation: [['ideate', 'IDEATE MORE'], ['answer', 'ANSWER']], polishing: [['ideate', 'IDEATE'], ['polish', 'POLISH MORE'], ['build', 'BUILD']] };
+  const qBtnWord = (st, k) => (QBTN[st] || QREOPEN[st] || []).find(([b]) => b === k)?.[1] || '';
+  // An untouched polishing question lights nothing, so CONTINUE's first press stops on it (r1043, the coordinator's
+  // rule until Mark answers the card's question; true would light BUILD on it as the approved capture showed).
+  const Q_UNTOUCHED_BUILD = false;
   const qs = {};
-  let qFocus = null, qHold = 0;
+  let qFocus = null, qHold = 0, qArmed = false;
+  // The board that sends the round with one CONTINUE says so ({type: 'round'}); before it, Reopen and Add a question
+  // go to the board at once as act, as the board of per-question sends takes them.
+  let qRound = !HOSTED;
+  const qAdds = [];
   const qBlocks = () => $$('.kqb[data-q]');
   const qBlock = id => document.querySelector(`.kqb[data-q="${CSS.escape(id)}"]`);
   const qOpen = () => qBlocks().filter(b => !b.classList.contains('kqsent') && (b.dataset.qstate === 'ideation' || b.dataset.qstate === 'polishing'));
+  // The open questions and those reopened on the page: what the round's CONTINUE carries.
+  const qLive = () => qBlocks().filter(b => !b.classList.contains('kqsent') && (qOpen().includes(b) || qs[b.dataset.q]?.reopen));
+  // A finalized question reopens into polishing, a closed one into ideation; its row has that state's buttons
+  // short of the one that would decide it again.
+  const QREOPEN = { finalized: [['ideate', 'IDEATE'], ['polish', 'POLISH MORE']], closed: [['ideate', 'IDEATE MORE']] };
   const qMk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const qMark = s => qMk('i', `qg q-${s}`);
   const qOpts = b => $$('.kishow[data-qpick]', b).map(x => x.dataset.qpick);
   const qChoices = b => $$('.seg[data-qc]:not([data-qc="answer"])', b);
   const qName = (b, k) => { const x = b.querySelector(`[data-qo="${CSS.escape(k)}"], .kishow[data-qpick="${CSS.escape(k)}"]`); if (!x) return ''; const c = x.cloneNode(true); c.querySelectorAll('b, .kqtag').forEach(e => e.remove()); return c.textContent.trim(); };
+  const qTitle = b => b.querySelector('h3')?.lastChild?.textContent?.trim() || '';
+  // Not what I meant's and Close question's words live in notes under these keys (never an item's label, so the
+  // state message leaves them out of notes and sends them in the question's back or close).
+  const qKey = (id, w) => `${id}:${w}`;
+  const qWords = (id, w) => (notes[qKey(id, w)] || '').trim();
   function qInit() {
+    $$('.kqrow, .kqwords, .kqpending').forEach(x => x.remove());  // what a run before this one drew (a republish runs the scripts again)
     qBlocks().forEach(b => {
       const id = b.dataset.q, s = b.dataset.qstate;
       if (qs[id]) return;
+      b.classList.remove('kqback', 'kqclose');
       if (s === 'ideation') {
         qs[id] = { state: s, picked: [] };
         const first = b.querySelector(':scope > .kigrid > .kidea');
@@ -1244,9 +1276,50 @@
       } else if (s === 'polishing') {
         const on = seg => (seg.querySelector('[aria-pressed="true"]') || seg.querySelector('[data-qo]'))?.dataset.qo;
         qs[id] = { state: s, ans: on(b.querySelector('.seg[data-qc="answer"]')), ch: Object.fromEntries(qChoices(b).map(seg => [seg.dataset.qc, on(seg)])) };
-      } else qs[id] = { state: s, picked: (b.dataset.qpicked || '').split(' ').filter(Boolean) };
+      } else {
+        qs[id] = { state: s, picked: (b.dataset.qpicked || '').split(' ').filter(Boolean), press: null, touched: false, reopen: false };
+        b.classList.remove('kqreopen');
+        const re = b.querySelector('[data-qact="reopen"]');
+        if (re) { re.textContent = 'Reopen'; re.disabled = false; }
+        const row = qMk('div', 'kqrow reopen'), read = qMk('span', 'read'), btns = qMk('span', 'btns');
+        row.dataset.qrow = id; row.hidden = true;
+        QREOPEN[s].forEach(([k, w]) => { const x = qMk('button', 'qbtn', w); x.type = 'button'; x.dataset.qbtn = k; btns.append(x); });
+        row.append(read, qMk('span', 'sp'), btns);
+        b.after(row);
+        return;
+      }
+      Object.assign(qs[id], { press: null, touched: false, back: false, close: false });
+      const row = qMk('div', 'kqrow'), read = qMk('span', 'read'), btns = qMk('span', 'btns');
+      row.dataset.qrow = id;
+      QBTN[s].forEach(([k, w]) => { const x = qMk('button', 'qbtn', w); x.type = 'button'; x.dataset.qbtn = k; btns.append(x); });
+      const close = qMk('button', 'qlink', 'Close question'); close.type = 'button'; close.dataset.qclose = '';
+      row.append(read, qMk('span', 'sp'), btns, close);
+      const did = b.querySelector(':scope > .kqdid');
+      b.append(row, qWordsBox(id, 'close', 'CLOSE QUESTION', 'Why close it? Type or dictate…'));
+      if (did) did.after(qWordsBox(id, 'back', 'WHAT YOU MEANT', 'What did you mean? Type or dictate…'));
     });
   }
+  function qWordsBox(id, w, tag, hint) {
+    const box = qMk('div', `kqwords ${w}`), inp = qMk('div', 'ninp'), ta = qMk('textarea'), mic = qMk('button', 'mic');
+    box.hidden = true;
+    ta.rows = 1; ta.dataset.note = qKey(id, w); ta.dataset.qwords = w; ta.placeholder = hint; ta.setAttribute('aria-label', `${id}: ${tag.toLowerCase()}`);
+    mic.type = 'button'; mic.dataset.mic = qKey(id, w); mic.title = 'Dictate (⌘D)'; mic.setAttribute('aria-label', `Dictate ${tag.toLowerCase()} on ${id}`);
+    mic.innerHTML = MIC;
+    inp.append(ta, mic); box.append(qMk('span', '', tag), inp);
+    return box;
+  }
+  // The button the page lights from his picks (Mark's J4 picks, r1044): ideation with an option picked lights ANSWER
+  // (with a note too), with none IDEATE MORE; polishing lights BUILD, or POLISH MORE with a note on the question.
+  function qSug(id) {
+    const q = qs[id];
+    if (!q) return null;
+    if (q.reopen) return q.state === 'finalized' ? 'polish' : 'ideate';
+    if (q.state === 'ideation') return q.picked.length ? 'answer' : 'ideate';
+    if (q.state === 'polishing') return !q.touched && !Q_UNTOUCHED_BUILD ? null : (notes[id] || '').trim() ? 'polish' : 'build';
+    return null;
+  }
+  const qBtn = id => { const q = qs[id]; return !q || q.back || q.close || ((q.state === 'finalized' || q.state === 'closed') && !q.reopen) ? null : q.press || qSug(id); };
+  const qAnswered = id => { const q = qs[id]; return !!q && (q.back || q.close || !!qBtn(id)); };
   function qDraw(id) {
     const b = qBlock(id), q = qs[id];
     if (!b || !q) return;
@@ -1280,26 +1353,95 @@
         line.replaceChildren(...out);
       }
     }
+    qRowDraw(id);
   }
-  // What a question's picks say: in the summary, the copy text and the standalone bar's notes.
+  // The inline row, the did line and the words boxes: what is lit, and Not what I meant or Close question when on.
+  function qRowDraw(id) {
+    const b = qBlock(id), q = qs[id];
+    if (!b || !q) return;
+    if (q.state === 'finalized' || q.state === 'closed') return qReopenDraw(b, q);
+    const row = b.querySelector(':scope > .kqrow');
+    if (!row) return;
+    const sug = qSug(id), btn = qBtn(id), read = row.querySelector('.read');
+    $$('[data-qbtn]', row).forEach(x => {
+      const k = x.dataset.qbtn, solid = q.press === k, dashed = !q.press && sug === k;
+      x.classList.toggle('on', solid); x.classList.toggle('sug', dashed);
+      x.setAttribute('aria-pressed', String(solid || dashed));
+    });
+    const out = [];
+    if ((notes[id] || '').trim()) out.push(qMk('span', 'nt', '✎ your note on this question'));
+    const prev = b.querySelector(':scope > .kqdid [data-qback]')?.dataset.qback;
+    if (q.back) out.push(qMk('i', 'say', `goes back to ${(QW[prev] || 'where it was').toLowerCase()} with CONTINUE`));
+    else if (q.close) out.push(qMk('i', 'say', 'closes with CONTINUE'));
+    else if (!btn) out.push(qMk('i', 'say wait', 'nothing lit yet: press one'));
+    else if (!q.press) out.push(qMk('i', 'say', 'suggested from your picks'));
+    read.replaceChildren(...out);
+    row.querySelector('.btns').hidden = q.back || q.close;
+    const cl = row.querySelector('[data-qclose]');
+    cl.textContent = q.close ? 'Keep it open' : 'Close question'; cl.hidden = q.back;
+    b.querySelector(':scope > .kqwords.close').hidden = !q.close;
+    const bw = b.querySelector(':scope > .kqwords.back');
+    if (bw) bw.hidden = !q.back;
+    const bk = b.querySelector(':scope > .kqdid [data-qback]');
+    if (bk) bk.textContent = q.back ? 'Keep it' : 'Not what I meant';
+    b.classList.toggle('kqback', q.back); b.classList.toggle('kqclose', q.close);
+    // Not what I meant shows the question back at the state it had before the thread's move, here on the page.
+    const chip = b.querySelector(':scope > .qhd > .qst');
+    if (chip) {
+      const st = q.back && prev ? prev : q.state;
+      chip.className = `qst q-${st}`; chip.replaceChildren(qMark(st), QW[st]);
+    }
+  }
+  function qReopenDraw(b, q) {
+    const row = b.nextElementSibling && b.nextElementSibling.matches('.kqrow.reopen') ? b.nextElementSibling : null, re = b.querySelector('[data-qact="reopen"]');
+    b.classList.toggle('kqreopen', q.reopen);
+    if (re && qRound) re.textContent = q.reopen ? 'Keep it' : 'Reopen';
+    if (!row) return;
+    row.hidden = !q.reopen;
+    const sug = qSug(b.dataset.q);
+    $$('[data-qbtn]', row).forEach(x => {
+      const k = x.dataset.qbtn, solid = q.press === k, dashed = !q.press && sug === k;
+      x.classList.toggle('on', solid); x.classList.toggle('sug', dashed); x.setAttribute('aria-pressed', String(solid || dashed));
+    });
+    row.querySelector('.read').replaceChildren(qMk('i', 'say', `reopens with CONTINUE${q.press ? '' : ' · suggested'}`));
+  }
+  // What a question's press says: in the summary, the copy text and the standalone bar.
   function qSay(id) {
     const b = qBlock(id), q = qs[id];
     if (!b || !q) return '';
-    if (q.state === 'ideation') {
-      const drop = qOpts(b).filter(k => !q.picked.includes(k));
-      return q.picked.length ? `polish ${q.picked.join(', ')}${drop.length ? `; drop ${drop.join(', ')}` : ''}` : '';
-    }
-    if (q.state === 'polishing') return [q.ans, ...qChoices(b).map(seg => `${(seg.dataset.qtitle || seg.dataset.qc).toLowerCase()} ${qName(seg, q.ch[seg.dataset.qc])}`)].join('; ');
-    return '';
+    if (q.back) { const w = qWords(id, 'back'); return `not what I meant${w ? `: "${w}"` : ''}`; }
+    if (q.close) { const w = qWords(id, 'close'); return `close question${w ? `: "${w}"` : ''}`; }
+    const btn = qBtn(id);
+    if (!btn) return '';
+    const word = qBtnWord(q.state, btn);
+    if (q.reopen) return `reopen ${word}`;
+    if (q.state === 'ideation') return q.picked.length ? `${word} ${q.picked.join(', ')}` : word;
+    if (btn === 'ideate') return word;
+    return [`${word} ${q.ans}`, ...qChoices(b).map(seg => `${(seg.dataset.qtitle || seg.dataset.qc).toLowerCase()} ${qName(seg, q.ch[seg.dataset.qc])}`)].join('; ');
   }
-  const qLines = () => qOpen().map(b => `${b.dataset.q} ${b.querySelector('h3')?.lastChild?.textContent?.trim() || ''}: ${qSay(b.dataset.q) || 'nothing picked yet'}`);
+  const qLines = () => qLive().map(b => `${b.dataset.q} ${qTitle(b)}: ${qSay(b.dataset.q) || 'not answered yet'}`);
   function qState() {
     return qBlocks().map(b => {
-      const id = b.dataset.q, q = qs[id] || {};
-      return { id, state: b.dataset.qstate, picked: q.state === 'polishing' ? [q.ans] : [...(q.picked || [])], choices: q.state === 'polishing' ? { ...q.ch } : {} };
+      const id = b.dataset.q, q = qs[id] || {}, btn = qBtn(id);
+      const out = { id, state: b.dataset.qstate, picked: q.state === 'polishing' ? [q.ans] : [...(q.picked || [])], choices: q.state === 'polishing' ? { ...q.ch } : {},
+        btn, touched: !!q.touched };
+      if (btn) out.lit = q.press ? 'pressed' : 'suggested';
+      if (q.back) out.back = { text: qWords(id, 'back') };
+      if (q.close) out.close = { text: qWords(id, 'close') };
+      if (q.reopen) out.reopen = true;
+      return out;
     });
   }
-  function qChanged(id) { qDraw(id); qBarDraw(); const b = qBlock(id); if (b && b.dataset.item) lastItem = b.dataset.item; if (HOSTED) tellShell(); else { const pre = document.querySelector('.picks pre'); if (pre) pre.textContent = picksText(); } }
+  // The round's last press: every open question on BUILD (or closed), so it says CONTINUE TO BUILD (Mark's W3).
+  const qToBuild = () => { const o = qLive().map(b => b.dataset.q); return o.length > 0 && o.some(id => qBtn(id) === 'build') && o.every(id => qBtn(id) === 'build' || qs[id].close); };
+  function qChanged(id, touch = true) {
+    const q = qs[id];
+    if (q && touch && !q.touched) q.touched = true;
+    qArmed = false;
+    qDraw(id); qBarDraw();
+    const b = qBlock(id); if (b && b.dataset.item) lastItem = b.dataset.item;
+    if (HOSTED) tellShell(); else { const pre = document.querySelector('.picks pre'); if (pre) pre.textContent = picksText(); }
+  }
   function qChip(b, x) {
     const id = b.dataset.q, q = qs[id], k = x.dataset.show;
     if (k !== 'today' && b.dataset.shown === k && x.dataset.qpick) {
@@ -1313,6 +1455,22 @@
     if (!q || q.state !== 'polishing') return;
     if (c === 'answer') q.ans = x.dataset.qo; else q.ch[c] = x.dataset.qo;
     qChanged(b.dataset.q); fit();
+  }
+  // A button pressed goes solid; pressed again it lets go, back to what the page suggests.
+  function qPress(b, x) {
+    const q = qs[b.dataset.q];
+    if (!q) return;
+    q.press = q.press === x.dataset.qbtn ? null : x.dataset.qbtn;
+    qChanged(b.dataset.q);
+  }
+  // Not what I meant and Close question: the words box opens (dictation in it hosted), and both ride with CONTINUE.
+  function qToggle(b, w) {
+    const id = b.dataset.q, q = qs[id];
+    if (!q) return;
+    q[w] = !q[w];
+    if (q[w]) q[w === 'back' ? 'close' : 'back'] = false;
+    qChanged(id);
+    if (q[w]) b.querySelector(`:scope > .kqwords.${w} textarea`)?.focus();
   }
   function qGoto(id) {
     const b = qBlock(id);
@@ -1336,10 +1494,19 @@
     const b = qBlock(id);
     if (!b || b.classList.contains('kqsent')) return;
     const st = b.dataset.qstate, line = qMk('div', `qline q-sent q-${st}`);
-    line.append(qMark(st), qMk('b', 'kq', id), qMk('span', 't', b.querySelector('h3')?.lastChild?.textContent?.trim() || ''), qMk('span', 'ans', say || `Sent: ${act}`));
+    line.append(qMark(st), qMk('b', 'kq', id), qMk('span', 't', qTitle(b)), qMk('span', 'ans', say || `Sent: ${act}`));
     b.classList.add('kqsent'); b.append(line);
     if (qFocus === id) { qFocus = null; qWatch(); }
     qBarDraw(); if (HOSTED) tellShell();
+  }
+  // NEW (Mark's Q6 note): the amber chip after the state chip, in the question's header and in the chips up top.
+  function qNew(id) {
+    const b = qBlock(id);
+    if (!b) return;
+    const at = b.querySelector(':scope > .qhd > .qst') || b.querySelector(':scope > .kq');
+    if (at && !(at.nextElementSibling && at.nextElementSibling.matches('.qnew'))) at.after(qMk('i', 'qnew', 'NEW'));
+    const chip = document.querySelector(`.kqchips [data-qgo="${CSS.escape(id)}"]`);
+    if (chip && !chip.querySelector('.qnew')) chip.append(qMk('i', 'qnew', 'NEW'));
   }
   function qAct(x) {
     const act = x.dataset.qact, b = x.closest('[data-q]'), q = b ? b.dataset.q : null;
@@ -1348,67 +1515,82 @@
       const inp = x.closest('.kqadd')?.querySelector('[data-qadd]');
       text = (inp?.value || '').trim();
       if (!text) { inp?.focus(); return; }
-      if (HOSTED) { post('act', { act, text }); inp.value = ''; return flash(x, 'SENT'); }
-      return qNote(`On the board this adds a question: ${text}`);
+      if (!qRound) { post('act', { act, text }); inp.value = ''; return flash(x, 'SENT'); }
+      qAdds.push(text); inp.value = ''; qAddsDraw();
+      return qChanged(null);
     }
-    if (HOSTED) { post('act', { q, act }); x.textContent = 'Reopen sent'; x.disabled = true; return; }
-    qNote(`On the board this reopens ${q}`);
+    if (!qRound) { post('act', { q, act }); x.textContent = 'Reopen sent'; x.disabled = true; return; }
+    const qq = qs[q];
+    if (!qq) return;
+    qq.reopen = !qq.reopen; if (!qq.reopen) qq.press = null;
+    qChanged(q);
   }
-  // Standalone, the bar the board draws hosted: the question in view, its state, the marks of every question with
-  // it ringed, the arrows to the previous and next open question, ⋯ (Back to ideation, Close question), REVISE and
-  // MOVE FORWARD, which only say what they would send.
-  let qBar = null;
+  // Add a question on the round's board: the words wait on the page, under the box, until CONTINUE carries them.
+  function qAddsDraw() {
+    const box = document.querySelector('.kqadd');
+    if (!box) return;
+    let list = box.nextElementSibling && box.nextElementSibling.matches('.kqpending') ? box.nextElementSibling : null;
+    if (!list) { list = qMk('div', 'kqpending'); box.after(list); }
+    list.hidden = !qAdds.length;
+    list.replaceChildren(...qAdds.map((t, i) => {
+      const d = qMk('div', ''), x = qMk('button', 'qlink', 'Take back');
+      x.type = 'button'; x.dataset.qunadd = String(i);
+      d.append(qMk('b', '', 'ADDS WITH CONTINUE'), qMk('span', '', t), x);
+      return d;
+    }));
+  }
+  // Standalone, the bar the board draws hosted (Mark's C3 and W3, r1044): how many open questions have a button and
+  // what is left, an arrow that opens the per-question list over it, and CONTINUE, which only says what it would send.
+  let qBar = null, qPeek = null;
   function qBarMake() {
     if (HOSTED || qBar || !qBlocks().length) return;
-    $$('.kqbar').forEach(x => x.remove());  // the bar a run before this one drew (a republish runs the scripts again)
+    $$('.kqbar, .kqpeek').forEach(x => x.remove());  // the bar a run before this one drew (a republish runs the scripts again)
     qBar = qMk('div', 'kqbar');
-    const nav = qMk('span', 'bnav'), prev = qMk('button', '', '‹'), next = qMk('button', '', '›');
-    prev.dataset.qstep = '-1'; next.dataset.qstep = '1'; prev.type = next.type = 'button';
-    prev.setAttribute('aria-label', 'The open question before'); next.setAttribute('aria-label', 'The next open question');
-    const marks = qMk('span', 'bmarks');
-    qBlocks().forEach(b => { const m = qMk('button', 'bmark'); m.type = 'button'; m.dataset.qgo = b.dataset.q; m.title = b.dataset.q; m.append(qMark(b.dataset.qstate)); marks.append(m); });
-    nav.append(prev, marks, next);
-    const more = qMk('span', 'bmore'), dots = qMk('button', 'sendb more', '⋯'), menu = qMk('span', 'bmenu');
-    dots.type = 'button'; dots.dataset.qmenu = ''; dots.setAttribute('aria-label', 'More for this question'); menu.hidden = true;
-    [['back', 'Back to ideation'], ['close', 'Close question']].forEach(([a, w]) => { const m = qMk('button', '', w); m.type = 'button'; m.dataset.qbar = a; menu.append(m); });
-    more.append(dots, menu);
-    const rev = qMk('button', 'sendb rev', 'REVISE'), fwd = qMk('button', 'sendb go', 'MOVE FORWARD');
-    rev.type = fwd.type = 'button'; rev.dataset.qbar = 'revise'; fwd.dataset.qbar = 'forward';
-    qBar.append(qMk('span', 'bnote'), nav, qMk('span', 'sum'), more, rev, fwd);
-    document.querySelector('.page')?.append(qBar);
+    qPeek = qMk('div', 'kqpeek'); qPeek.hidden = true;
+    const up = qMk('button', 'sendb more', '▴'), go = qMk('button', 'sendb go', 'CONTINUE');
+    up.type = go.type = 'button'; up.dataset.qpeek = ''; go.dataset.qbar = 'continue';
+    up.setAttribute('aria-label', 'What each question will say'); up.setAttribute('aria-expanded', 'false');
+    qBar.append(qMk('span', 'bnote'), qMk('span', 'sum'), up, go);
+    document.querySelector('.page')?.append(qPeek, qBar);
   }
   function qBarDraw() {
     if (!qBar) return;
-    const open = qOpen(), b = qFocus && qBlock(qFocus), st = b ? b.dataset.qstate : null, i = b ? open.indexOf(b) : -1;
-    $$('.bmark', qBar).forEach(m => { const x = qBlock(m.dataset.qgo); m.classList.toggle('cur', m.dataset.qgo === qFocus); m.replaceChildren(qMark(x.classList.contains('kqsent') ? 'sent' : x.dataset.qstate)); });
-    const [prev, next] = $$('[data-qstep]', qBar);
-    prev.disabled = i <= 0; next.disabled = i < 0 || i >= open.length - 1;
+    const open = qLive(), done = open.filter(b => qAnswered(b.dataset.q)), left = open.filter(b => !qAnswered(b.dataset.q));
     const sum = qBar.querySelector('.sum');
-    if (!b) sum.replaceChildren(qMk('b', '', `All ${qBlocks().filter(x => x.dataset.qstate !== 'closed').length} decided`));
-    else sum.replaceChildren(qMark(st), ' ', qMk('b', '', qFocus), ' ', qMk('b', 't', b.querySelector('h3')?.lastChild?.textContent?.trim() || ''), qMk('br'), `${QW[st]} · ${i + 1} of ${open.length} open`);
-    qBar.querySelector('[data-qbar="back"]').hidden = st !== 'polishing';
-    $$('.bmore, [data-qbar="revise"], [data-qbar="forward"]', qBar).forEach(x => { x.hidden = !b; });
-    const fwd = qBar.querySelector('[data-qbar="forward"]');
-    fwd.disabled = st === 'ideation' && !qs[qFocus].picked.length;
-    fwd.title = fwd.disabled ? 'Pick the options worth polishing first' : '';
+    if (!open.length) sum.replaceChildren(qMk('b', '', `All ${qBlocks().filter(x => x.dataset.qstate !== 'closed').length} decided`));
+    else sum.replaceChildren(qMk('b', '', `${done.length} of ${open.length} answered`), left.length ? ` · ${left.map(b => b.dataset.q).join(', ')} still to answer` : ' · ready');
+    sum.classList.toggle('warn', qArmed);
+    const go = qBar.querySelector('[data-qbar="continue"]');
+    go.textContent = qToBuild() ? 'CONTINUE TO BUILD' : 'CONTINUE'; go.classList.toggle('fin', qToBuild()); go.disabled = !open.length;
+    qPeek.replaceChildren(...open.map(b => {
+      const id = b.dataset.q, q = qs[id], btn = qBtn(id), d = qMk('button', 'pline');
+      d.type = 'button'; d.dataset.qgo = id;
+      const chip = q.back ? qMk('span', 'rd rd-back', 'NOT WHAT I MEANT') : q.close ? qMk('span', 'rd rd-none', 'CLOSE') : btn ? qMk('span', `rd rd-${btn}${q.press ? '' : ' sug'}`, qBtnWord(q.state, btn)) : qMk('span', 'rd rd-wait', 'NOT ANSWERED YET');
+      const what = q.state === 'ideation' ? q.picked.join(', ') : q.state === 'polishing' ? q.ans || '' : q.reopen ? 'reopened' : '';
+      d.append(qMark(q.back ? b.querySelector('.kqdid [data-qback]')?.dataset.qback || q.state : q.state), qMk('b', '', id), chip, qMk('span', 'w', q.back || q.close ? (qWords(id, q.back ? 'back' : 'close')) : what));
+      return d;
+    }));
   }
   // Standalone, what a press would send shows over the bar for a moment.
   function qNote(text) {
     if (!qBar) return;
     const n = qBar.querySelector('.bnote');
     n.textContent = text; n.classList.add('on');
-    clearTimeout(n.h); n.h = setTimeout(() => n.classList.remove('on'), 2600);
+    clearTimeout(n.h); n.h = setTimeout(() => n.classList.remove('on'), 3200);
   }
+  // CONTINUE checks first (Mark's B2): with a question not answered it goes there and says so; pressed again it goes
+  // ahead and those stay as they are.
   function qBarPress(x) {
-    if (x.dataset.qstep) { const open = qOpen(), i = open.findIndex(b => b.dataset.q === qFocus), n = open[i + +x.dataset.qstep]; if (n) qGoto(n.dataset.q); return; }
-    const menu = qBar.querySelector('.bmenu');
-    if (x.hasAttribute('data-qmenu')) { menu.hidden = !menu.hidden; return; }
-    menu.hidden = true;
-    const a = x.dataset.qbar, id = qFocus;
-    if (!a || !id) return;
-    const say = qSay(id);
-    qNote({ revise: `On the board, REVISE sends ${id} for another round${say ? `: ${say}` : ''}`, forward: `On the board, MOVE FORWARD sends ${id}: ${say}`,
-      back: `On the board this takes ${id} back to ideation`, close: `On the board this closes ${id}` }[a]);
+    if (x.hasAttribute('data-qpeek')) { qPeek.hidden = !qPeek.hidden; x.textContent = qPeek.hidden ? '▴' : '▾'; x.setAttribute('aria-expanded', String(!qPeek.hidden)); return; }
+    if (x.dataset.qbar !== 'continue') return;
+    const left = qLive().filter(b => !qAnswered(b.dataset.q)).map(b => b.dataset.q);
+    if (left.length && !qArmed) {
+      qArmed = true; qBarDraw(); qGoto(left[0]);
+      return qNote(`${left.join(', ')} ${left.length > 1 ? 'are' : 'is'} not answered yet: press CONTINUE again to go ahead and leave ${left.length > 1 ? 'them' : 'it'} as ${left.length > 1 ? 'they are' : 'it is'}`);
+    }
+    qArmed = false; qBarDraw();
+    const said = [...qLive().map(b => qSay(b.dataset.q) && `${b.dataset.q} ${qSay(b.dataset.q)}`).filter(Boolean), ...qAdds.map(t => `add "${t}"`)];
+    qNote(`On the board, ${qToBuild() ? 'CONTINUE TO BUILD' : 'CONTINUE'} sends this round once: ${said.join(' · ') || 'nothing'}`);
   }
   function wireQuestions() {
     if (!qBlocks().length) return;
@@ -1417,13 +1599,26 @@
     Object.keys(qs).forEach(qDraw);
     document.addEventListener('click', e => {
       const x = e.target.closest('button, a[data-qgo]');
-      if (!x) { if (qBar && !e.target.closest('.bmore')) qBar.querySelector('.bmenu').hidden = true; return; }
+      if (!x) return;
       const b = x.closest('.kqb[data-q]');
       if (x.matches('.kishow') && b && b.dataset.qstate === 'ideation') return qChip(b, x);
       if (x.matches('[data-qo]') && b) return qOption(b, x);
+      if (x.matches('[data-qbtn]')) { const rb = b || qBlock(x.closest('[data-qrow]')?.dataset.qrow || ''); if (rb) return qPress(rb, x); }
+      if (x.matches('[data-qclose]') && b) return qToggle(b, 'close');
+      if (x.matches('[data-qback]') && b) return qToggle(b, 'back');
       if (x.matches('[data-qgo]')) { e.preventDefault(); return qGoto(x.dataset.qgo); }
       if (x.matches('[data-qact]')) return qAct(x);
+      if (x.matches('[data-qunadd]')) { qAdds.splice(+x.dataset.qunadd, 1); qAddsDraw(); return qChanged(null); }
       if (qBar && qBar.contains(x)) return qBarPress(x);
+    }, on);
+    document.addEventListener('input', e => {
+      const k = e.target.dataset && e.target.dataset.note;
+      if (!k) return;
+      const [id, w] = k.split(':');
+      if (!qs[id]) return;
+      notes[k] = e.target.value;
+      if (w) { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; }
+      qChanged(id);
     }, on);
     document.addEventListener('keydown', e => {
       if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-qadd]')) { e.preventDefault(); qAct(e.target.closest('.kqadd').querySelector('[data-qact="add"]')); }
@@ -1432,16 +1627,34 @@
     addEventListener('scroll', () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!run.signal.aborted) qWatch(); }); }, { ...on, passive: true });
     qWatch(); qBarDraw();
   }
-  // The board's restore: a draft's per-question picks, each kept only where it still names this page's options.
-  function qRestore(list) {
+  // The board's restore: a draft's per-question picks and presses, each kept only where it still names this page's
+  // options, and NEW where the board marks a question changed since the last round.
+  function qRestore(list, adds) {
+    if (Array.isArray(adds)) { qAdds.splice(0, qAdds.length, ...adds.filter(t => typeof t === 'string' && t.trim())); qAddsDraw(); }
     (Array.isArray(list) ? list : []).forEach(r => {
       const b = r && qBlock(String(r.id)), q = b && qs[b.dataset.q];
       if (!q) return;
+      if (r.new === true) qNew(b.dataset.q);
       if (q.state === 'ideation' && Array.isArray(r.picked)) q.picked = qOpts(b).filter(k => r.picked.includes(k));
       if (q.state === 'polishing') {
         const p = Array.isArray(r.picked) ? r.picked[0] : null;
         if (p && b.querySelector(`.seg[data-qc="answer"] [data-qo="${CSS.escape(p)}"]`)) q.ans = p;
         Object.entries(r.choices || {}).forEach(([c, v]) => { if (c in q.ch && b.querySelector(`.seg[data-qc="${CSS.escape(c)}"] [data-qo="${CSS.escape(String(v))}"]`)) q.ch[c] = String(v); });
+      }
+      if (q.state === 'finalized' || q.state === 'closed') {
+        if ('reopen' in r || 'btn' in r) q.reopen = r.reopen === true;
+        if ('btn' in r || 'lit' in r) q.press = q.reopen && r.lit === 'pressed' && QREOPEN[q.state].some(([k]) => k === r.btn) ? r.btn : null;
+      } else {
+        if ('btn' in r || 'lit' in r) q.press = r.lit === 'pressed' && QBTN[q.state].some(([k]) => k === r.btn) ? r.btn : null;
+        if (typeof r.touched === 'boolean') q.touched = r.touched;
+        ['back', 'close'].forEach(w => {
+          if (!(w in r) && !('btn' in r)) return;
+          const on = !!(r[w] && typeof r[w] === 'object') && (w !== 'back' || !!b.querySelector(':scope > .kqdid'));
+          q[w] = on;
+          notes[qKey(b.dataset.q, w)] = on && typeof r[w].text === 'string' ? r[w].text : '';
+          const ta = b.querySelector(`:scope > .kqwords.${w} textarea`);
+          if (ta) ta.value = notes[qKey(b.dataset.q, w)];
+        });
       }
       qDraw(b.dataset.q);
     });

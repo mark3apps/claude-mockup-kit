@@ -220,6 +220,13 @@ QSTATES = {'ideation': 'Ideation', 'polishing': 'Polishing', 'finalized': 'Final
 QIDEAS_MIN = 3  # the board refuses an ideation question with fewer options (r1021 contract)
 QIDEAS_MAX = 5  # Mark's ask (r1021): an ideation question shows four to five options
 QPOLISH_MAX = 2  # a polishing question is narrowed to one or two answers (r1021 contract)
+# The thread's move on a question, said on the next round under its title (r1043 contract): each head and the state
+# the question had before it, which Not what I meant puts it back to.
+QDID = {'MOVED TO POLISHING': ('polishing', 'ideation'), 'STAYS IN IDEATION': ('ideation', 'ideation'),
+        'BACK TO IDEATION': ('ideation', 'polishing')}
+# A polishing preview's capture record (<picture>.real.json, written by the capture step, never typed): its kinds and
+# the stamp each puts under the picture, kind only (Mark's G4, r1044).
+QKINDS = {'game-render': '✓ GAME RENDER', 'game-film': '✓ GAME FILM', 'page-capture': '✓ REAL PAGE CAPTURE'}
 
 
 class Page:
@@ -249,6 +256,7 @@ class Page:
         self.sounds_, self.sound_el = {}, None
         self.videos_, self.video_el = {}, None
         self.store_ = None
+        self.picnames_ = {}  # each picture's spec -> its uploaded name under files/, once bundle() ran
 
     # ---- where things go
     @property
@@ -642,7 +650,7 @@ class Page:
 
     # ---- questions (README: Questions)
     def question(self, id, title, state, why=None, answers=(), picked=None, choices=(), art=None, screen=None,
-                 size='1440x900', view=None):
+                 size='1440x900', view=None, did=None, new=False):
         """One question the prototype settles, in its state on the card (r1021): the thread never moves a state
         itself, it builds each question as the board holds it. id is Q1, Q2... as the card numbers them; title is
         what Mark decides.
@@ -654,7 +662,10 @@ class Page:
         - 'finalized': one line with the answer: answers (at least the one picked), picked [its id], art a small
           picture of it, choices as above with the picks he made.
         - 'closed': one struck line, why the reason it was closed.
-        screen, size and view are an ideation question's still of today, as group() takes them."""
+        screen, size and view are an ideation question's still of today, as group() takes them.
+        did is the thread's move on an open question since the last round, (head, why): head MOVED TO POLISHING,
+        STAYS IN IDEATION or BACK TO IDEATION, why one sentence in Mark's terms; the line under the title says it,
+        with Not what I meant. new draws the NEW chip (the board also marks it, from what changed since last round)."""
         if self.phase:
             raise SystemExit('a page with questions has no phase: drop phase= (README: Questions)')
         if self.groups_:
@@ -681,10 +692,21 @@ class Page:
             chs.append({'id': cid, 'title': ctitle, 'options': opts, 'picked': pk})
         if len({c['id'] for c in chs}) != len(chs) or any(c['id'] == 'answer' for c in chs):
             raise SystemExit(f'question {id}: choice ids are unique and never "answer"')
+        if did is not None:
+            head, dwhy = did
+            if head not in QDID:
+                raise SystemExit(f'question {id} did: head is one of {", ".join(QDID)}')
+            if QDID[head][0] != state:
+                raise SystemExit(f'question {id} did: {head} leaves it in {QDID[head][0]}, not {state}')
+            if not str(dwhy or '').strip():
+                raise SystemExit(f'question {id} did: one sentence of why, in Mark\'s terms')
+            did = {'head': head, 'why': str(dwhy).strip()}
         q = {'id': id, 'title': title, 'state': state, 'answers': answers, 'picked': [], 'choices': chs,
-             'ideas': 0, 'previews': 0, 'screen': screen, 'size': size, 'view': view, 'host': self.here}
+             'ideas': 0, 'previews': 0, 'prevs_': [], 'screen': screen, 'size': size, 'view': view, 'host': self.here,
+             'did': did, 'new': bool(new)}
         word = QSTATES[state]
         mark = lambda: el('i', cls=f'qg q-{state}')
+        newchip = lambda: el('i', 'NEW', cls='qnew') if new else None
         self.q_ = None
         if state in ('finalized', 'closed'):
             if state == 'closed' and (picked is not None or chs):
@@ -701,19 +723,25 @@ class Page:
                 ans = el('span', el('b', picked[0]), name + more, cls='ans')
             else:
                 ans = el('span', f'{word}: {why}', cls='ans')
-            q['el'] = self.add(el('div', mark(), el('b', id, cls='kq'), el('span', title, cls='t'),
+            if did:
+                raise SystemExit(f'question {id} is {state}: did= is for an open question the thread moved or kept')
+            q['el'] = self.add(el('div', mark(), el('b', id, cls='kq'), newchip(), el('span', title, cls='t'),
                                   img(art, alt='', w=256) if art and state == 'finalized' else None, ans,
                                   el('button', 'Reopen', cls='qlink', type='button', data_qact='reopen'),
                                   cls=f'kqb qline q-{state}', id=f'kq-{id}', data_q=id, data_qstate=state,
                                   data_qpicked=' '.join(q['picked'])))
             self.qs_.append(q)
             return q['el']
-        head = el('div', el('span', mark(), word, cls=f'qst q-{state}'), el('span', cls='qmeta'), cls='qhd')
+        head = el('div', el('span', mark(), word, cls=f'qst q-{state}'), newchip(), el('span', cls='qmeta'), cls='qhd')
         sec = self.add(el('section', head, el('h3', el('b', id, cls='kq'), title), cls=f'kqb q-{state}', id=f'kq-{id}',
                           data_q=id, data_qstate=state, data_item=id, data_name=title, data_asks=''))
+        if did:
+            sec.add(el('div', el('b', did['head']), el('span', did['why'], cls='w'),
+                       el('button', 'Not what I meant', cls='qback', type='button', data_qback=QDID[did['head']][1]),
+                       cls='kqdid' + (' mv' if did['head'] != 'STAYS IN IDEATION' else '')))
         if why:
             sec.add(el('p', why, cls='why'))
-        q['el'], q['meta'] = sec, head.kids[1]
+        q['el'], q['meta'] = sec, head.kids[-1]
         if state == 'ideation':
             if answers or picked or chs:
                 raise SystemExit(f'question {id} is in ideation: its options are the idea() calls after it, nothing is '
@@ -745,8 +773,12 @@ class Page:
         """One picture of the polishing question above it: the real look of answer (its id) with the finer choices
         in when ({choice id: option id}); either left out means any. The preview shows the picture made for what is
         lit, else the one closest to it. shot is a render or capture; or real UI as an idea draws it: ui markup from
-        the app's own classes over the still screen, draw animating it. cap is the line over the words under it
-        (REAL GAME RENDER, REAL UI)."""
+        the app's own classes over the still screen, draw animating it. A shot with a capture record beside it
+        (<shot>.real.json, which the capture step writes: macq.py fetch, the page-capture helper) gets the stamp
+        under it naming its kind, and meta() carries the record; with none it has no stamp, and the board refuses it."""
+        if cap is not None:
+            raise SystemExit('preview(cap=) is gone: the stamp under a preview comes from its capture record, '
+                             '<shot>.real.json (README: Questions)')
         q = self.q_
         if q is None or q['state'] != 'polishing':
             raise SystemExit('preview() goes in a polishing question: call it right after question(id, title, "polishing")')
@@ -758,14 +790,36 @@ class Page:
             if c is None or v not in [o for o, _ in c['options']]:
                 raise SystemExit(f'preview of {q["id"]}: {k}={v} is not one of its finer choices')
             cond.append(f'{k}={v}')
+        rec = None
         if shot:
-            node, cap = img(shot, alt=f'{q["id"]} {" ".join(cond)}'), cap or 'REAL GAME RENDER'
+            node, rec = img(shot, alt=f'{q["id"]} {" ".join(cond)}'), self._record(shot)
         elif ui or draw:
-            node, cap = self._screen(q, draw or '', ui, screen, size, view, q['id']), cap or 'REAL UI'
+            node = self._screen(q, draw or '', ui, screen, size, view, q['id'])
         else:
             raise SystemExit(f'preview of {q["id"]}: a shot, or ui markup over a screen')
         q['previews'] += 1
-        return q['prevs'].add(el('div', node, el('span', cap, cls='real'), cls='kqprev', data_qwhen=' '.join(cond)))
+        q['prevs_'].append({'src': str(shot) if shot else None, 'answer': answer, 'when': dict(when or {}),
+                            **({k: rec.get(k) for k in ('kind', 'sha256', 'by', 't')} if rec else {'kind': None})})
+        stamp = el('p', el('b', QKINDS[rec['kind']]), cls='kqstamp') if rec else None
+        return q['prevs'].add(el('div', node, stamp, cls='kqprev', data_qwhen=' '.join(cond),
+                                 data_qkind=rec['kind'] if rec else None))
+
+    def _record(self, shot):
+        """The capture record beside a preview's shot, checked against the shot's bytes, or None."""
+        path = self.assets / shot
+        side = next((x for x in (path.with_name(path.name + '.real.json'), path.with_suffix('.real.json')) if x.is_file()),
+                    None)
+        if side is None:
+            return None
+        try:
+            rec = json.loads(side.read_text())
+        except ValueError as e:
+            raise SystemExit(f'{side}: not a capture record ({e})')
+        if not isinstance(rec, dict) or rec.get('kind') not in QKINDS:
+            raise SystemExit(f'{side}: kind is one of {", ".join(QKINDS)}')
+        if rec.get('sha256') != hashlib.sha256(path.read_bytes()).hexdigest():
+            raise SystemExit(f'{side} records another picture than {shot}: capture it again')
+        return rec
 
     def _questions(self):
         """Once, before the page is drawn: the state chips over the first question, Add a question after the last,
@@ -786,7 +840,7 @@ class Page:
                 q['meta'].add(f'narrowed to {n}, in the real look' if n > 1 else 'one answer, in the real look')
         first, last = self.qs_[0], self.qs_[-1]
         chips = el('nav', *[el('a', el('i', cls=f'qg q-{q["state"]}'), el('b', q['id']), ' ', QSTATES[q['state']],
-                                href=f'#kq-{q["id"]}', data_qgo=q['id'], cls=f'q-{q["state"]}') for q in self.qs_],
+                                el('i', 'NEW', cls='qnew') if q['new'] else None, href=f'#kq-{q["id"]}', data_qgo=q['id'], cls=f'q-{q["state"]}') for q in self.qs_],
                    cls='kqchips', aria_label='The questions')
         h = first['host']
         h.kids.insert(h.kids.index(first['el']), chips)
@@ -805,11 +859,17 @@ class Page:
 
     def questions(self):
         """The questions as page.json and the upload carry them (r1021 contract): id, title, state, answers,
-        picked and choices, each as the card stores it."""
+        picked and choices, each as the card stores it; a polishing question's previews, each {file (its uploaded name
+        under files/, once bundle() ran), src (the shot as given to preview()), answer, when, kind, sha256, by, t} from
+        its capture record (kind None with no record; sha256 is the source shot's, as the record has it, since the
+        upload re-encodes pictures); did and new where given (r1043 contract)."""
         return [{'id': q['id'], 'title': q['title'], 'state': q['state'],
                  'answers': [{'id': a, 'name': n} for a, n in q['answers']], 'picked': list(q['picked']),
                  'choices': [{'id': c['id'], 'title': c['title'], 'options': [{'id': o, 'name': n} for o, n in c['options']],
-                              'picked': c['picked']} for c in q['choices']]} for q in self.qs_]
+                              'picked': c['picked']} for c in q['choices']],
+                 **({'previews': [{'file': self.picnames_.get(v['src']) if v['src'] else None, **v} for v in q['prevs_']]}
+                    if q['state'] == 'polishing' else {}),
+                 **({'did': q['did']} if q['did'] else {}), **({'new': True} if q['new'] else {})} for q in self.qs_]
 
     def kept(self, kept, dropped=(), notes='', rounds=None):
         """The KEPT FROM IDEAS box under the POLISH bar, on every Polish round: kept and dropped are
@@ -1125,6 +1185,7 @@ class Page:
             stem = re.sub(r'[^a-z0-9]+', '-', Path(path).stem.lower()).strip('-')[:60] or 'pic'
             name = f'{stem}-{hashlib.sha1(data).hexdigest()[:8]}.{ext}'
             files[name] = data
+            self.picnames_[spec] = name
             return f'files/{name}'
 
         def clip(path, base):
