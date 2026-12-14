@@ -599,3 +599,31 @@ html:not(.khosted) .kqwords .mic { display: none; }
 .kqside.kqside-one { grid-template-columns: minmax(0, 1fr); }
 .kqch .tog[aria-pressed="true"] { color: #ffd9ec; border-color: #f472b6; background: rgba(244, 114, 182, .14); box-shadow: inset 0 -2px 0 #f472b6; }
 .kqside[hidden] { display: none; }
+/* r1105 D1: a polishing preview's tools, one at a time in its place; a film's play / pause / scrub line; E1: a live
+   UI over a stamped capture, stamped LIVE then its base's kind; F1: an ideation option that is a pitch card */
+.kqtools { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 10px 0; }
+.kqtools button { padding: 6px 11px; border-radius: 999px; border: 1px solid #3a3160; background: #1c1730; color: #e8e2ff; font: 600 12px/16px system-ui, var(--k-ui); letter-spacing: .02em; cursor: pointer; }
+.kqtools button:hover { border-color: #5b4f8c; }
+.kqtools button[aria-pressed="true"] { border-color: var(--k-gold); background: rgba(255, 210, 122, .12); color: #fff3da; box-shadow: inset 0 -2px 0 var(--k-gold); }
+.kqtp { display: grid; gap: 6px; min-width: 0; } .kqtp[hidden] { display: none; }
+.kqtp > img, .kqtp > video { display: block; width: 100%; height: auto; } .kqtp > .stagebox { margin: 0; border-radius: 0; box-shadow: none; }
+.kqtp > .kqlab { margin: 0 12px; font: 600 10px var(--k-data); letter-spacing: 2px; color: var(--k-dim); }
+.kqtp > .compare, .kqcloses, .kqangles { margin: 0 12px; }
+.kqtp > .compare { justify-self: stretch; } .kqtp > .compare .cbox img { width: 100%; }
+.kqcloses { display: grid; gap: 8px; } .kqcloses .inset { max-width: none; }
+.kqangles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.kqangles figcaption { font-size: 12.5px; } .kqangles .kqst { display: block; width: max-content; margin-bottom: 3px; padding: 0 6px; border-radius: 4px; background: rgba(125, 255, 184, .14); border: 1px solid rgba(125, 255, 184, .5); color: #7dffb8; font: 700 9.5px/15px system-ui, var(--k-ui); letter-spacing: .1em; }
+.kqstamp b + b { margin-left: 6px; }
+.kqstamp b.kqlive1 { background: rgba(62, 224, 255, .12); border-color: rgba(62, 224, 255, .55); color: #8eeaff; }
+.kqstamp.kqtoday b:first-child { background: none; border-color: #4a4466; color: #c9c3dd; }
+.kqfilm { display: flex; align-items: center; gap: 10px; margin: 0 12px; }
+.kqfilm button { flex: none; min-width: 84px; padding: 4px 10px; border-radius: 6px; border: 1px solid #3a3160; background: #1c1730; color: #e8e2ff; font: 700 11px/16px system-ui, var(--k-ui); letter-spacing: .08em; cursor: pointer; }
+.kqfilm input { flex: 1; min-width: 0; margin: 0; accent-color: var(--k-gold); }
+.kqfilm span { flex: none; font: 600 11px var(--k-data); color: #a59fbd; font-variant-numeric: tabular-nums; }
+.kqb .kigrid > .pitch { width: 100%; }
+.kidea.pitch, .kitoday.pitch { display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+.kidea.pitch.noart, .kitoday.pitch.noart { grid-template-columns: minmax(0, 1fr); }
+.kidea.pitch .body, .kitoday.pitch .body { padding: 14px 18px 16px; gap: 10px; align-content: start; }
+.kidea.pitch h3, .kitoday.pitch h3 { margin: 0; font: 700 18px var(--k-ui); letter-spacing: 1.5px; }
+.kidea.pitch .one, .kitoday.pitch .one { margin: 0; font-size: 14.5px; color: #ece6ff; }
+@media (max-width: 860px) { .kidea.pitch, .kitoday.pitch { grid-template-columns: minmax(0, 1fr); } }

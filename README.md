@@ -72,7 +72,7 @@ and logical forms included, so the stage keeps its own size), keeps `@keyframes`
 | `ideas.py` | The starter page for a prototype's Ideas round: six idea cards, each a quick animation drawn in code (see Two phases) |
 | `polish.py` | The starter page for a prototype's Polish round: the POLISH bar and the KEPT FROM IDEAS box over a stage of the game's renders (see Two phases) |
 | `report.py` + `report.css` + `report.js` | The starter page for a report: a summary, numbered sections in a contents list, words, a picture, a table and a chart; no picks (see Reports) |
-| `questions.py` | The starter page for a prototype round in questions: a finalized line, a polishing question with finer choices beside its preview, an ideation question drawn in code, a closed line and a question the thread suggests closing (see Questions) |
+| `questions.py` | The starter page for a prototype round in questions: a finalized line, a polishing question with finer choices beside its preview, an ideation question drawn in code, a closed line, a question the thread suggests closing, the kit's pickers in questions, a preview with its tools, a live UI preview and pitch-card options (see Questions) |
 | `template.html`, `perf.html`, `sizes.html`, `costs.html`, `ideas.html`, `polish.html`, `questions.html`, `report.html`, `webapp.html` | What each starter writes (`python3 template.py --out template.html`); `check.sh` fails when one is stale |
 | `hosted.py` | Stdlib only: `frame(content, base)` turns hosted content into the document a board frames |
 | `kit.css` | The page around the stage (pickers, notes, copy box, compare slider, stills, pitch cards) |
@@ -155,7 +155,11 @@ Build from these before writing anything new. Markup and script details are unde
 | Question tool | `q.tool(p.mixer(...))`, `q.tool(p.costs(...))` | `.kqb > .kqtool[data-qpart]` (`p.kqlab`) | A mixer or cost chart open in the question under THIS QUESTION'S TOOL: the state left in it is the answer, sent as the question's `parts` and `said`; a polishing question with one needs no preview. The size lineup is still a page of its own |
 | Part verdicts | `question(..., 'polishing', parts=[(id, name, one)])` | `.kqchs > .kqparts > .kqpt` (`b.ilabel`, `h4`, `p.w`, `.seg.kqverd[data-qverd] > button[data-v]`) | Keep / Change / Drop on each part of a polishing answer: a part on Change lights POLISH MORE and greys BUILD, BUILD lights only once every part is judged with none on Change, a Drop is left out of the build (Mark's C1) |
 | Shown as | `question(..., shown=why)` | `.kqb > p.kqshown` (`b`, `.w`) | One line under the title on why the question is shown this way (`a live stage, because the four choices change each other`), whenever it holds more than tiles and previews |
-| Polishing preview | `preview(shot, answer, when, ui, draw, screen, size, view)` | `.kqprevs > .kqprev[data-qwhen="answer=B1 len=2"][data-qkind]` (`img`, `video` or `.stagebox`, `p.kqstamp`), `p.kqshow` | One picture of the polishing question above it: the real look of an answer with given finer choices. The preview shows the one made for what is lit, else the closest (fewest lit picks it contradicts), and says what is showing under it. A shot with its capture record beside it (`<shot>.real.json`) carries the stamp naming its kind (✓ GAME RENDER, ✓ GAME FILM, ✓ REAL PAGE CAPTURE) |
+| Polishing preview | `preview(shot, answer, when, ui, draw, screen, size, view, before, insets, extra, live)` | `.kqprevs > .kqprev[data-qwhen="answer=B1 len=2"][data-qkind]` (`img`, `video` or `.stagebox`, `p.kqstamp`), `p.kqshow` | One picture of the polishing question above it: the real look of an answer with given finer choices. The preview shows the one made for what is lit, else the closest (fewest lit picks it contradicts), and says what is showing under it. A shot with its capture record beside it (`<shot>.real.json`) carries the stamp naming its kind (✓ GAME RENDER, ✓ GAME FILM, ✓ REAL PAGE CAPTURE) |
+| Preview tools | `preview(..., before=today_shot, insets=[((x, y), zoom, cap)], extra=[shot or (shot, caption)])` | `.kqprev.kqtooled > .kqtools > button[data-qtool]` (`round`, `today`, `close`, `more`), `.kqtp[data-qtp]` (`.compare`, `.kqcloses > .inset`, `.stills.kqangles > figure` with `b.kqst`) | A strip of tabs over a polishing preview, one at a time in its place (Mark's D1): THIS ROUND, AGAINST TODAY (the compare line, TODAY against THIS ROUND), CLOSE-UPS (insets of the shot) and MORE ANGLES (more stills, each stamped). A tab is a way of looking, never a pick. Every picture in them carries its capture record |
+| Film controls | (automatic on a film preview) | `.kqprev video + .kqfilm` (`button`, `input[type=range]`, `span`) | A film preview still plays looping and muted, with PLAY / PAUSE and a scrub line under it |
+| Live UI preview | `preview(shot, live=markup, draw=...)` | `.kqprev[data-qlive] > .stagebox` (`img.bg`, `.kui`), `p.kqstamp > b.kqlive1 + b` | UI drawn live over a stamped capture of its screen (Mark's E1): the markup in the shot's pixels, its parts following the question's picks with `when=`; stamped LIVE · OVER A GAME RENDER. Only UI goes live: a world look, a film or a render stays a capture |
+| Pitch-card option | `idea(label, name, one, kind='pitch', rows, tags, art)`, `today(one, kind='pitch', rows)` | `.kigrid > article.kidea.pitch` (`.art`, `.body > header > h3 + .tag`, `p.one`, `dl`) | An option that is a plan with nothing to draw (Mark's F1): a pitch card behind the chips, picked as any option |
 | Kept box | `kept(kept, dropped, notes, rounds)` | `.kkept` (`h4`, `ul > li`, `li.gone > s`, `button.kback[data-back="ideas"]`) | Under the POLISH bar on every Polish round: the ideas kept with their labels, the dropped ones struck through, the reviewer's notes and Back to Ideas |
 
 ### Picks above are the answer
@@ -371,6 +375,15 @@ question lit and Keep open, and his CONTINUE closes it unless he pressed Keep op
   (`verdicts`): any part on Change suggests POLISH MORE and BUILD can't be pressed until none is; BUILD is suggested
   once every part is judged; a Drop is said as left out of the build. `shown=` is the SHOWN AS line: say why whenever a
   question holds more than tiles and previews. No table says which way fits which question: choose, and say it there.
+- **A preview's tools** (r1105). `before=` a stamped capture of today makes AGAINST TODAY, the compare line;
+  `insets=[((x, y), zoom, caption)]` (x, y in the shot's pixels) CLOSE-UPS of it; `extra=[(path, caption)]` MORE ANGLES,
+  more stamped stills. They sit as tabs over the preview, THIS ROUND first, one at a time. A film preview gets play,
+  pause and a scrub line. `live=markup` draws UI (the app's own classes, in the shot's pixels, `when="Q9.corner=tl"` on
+  its parts) live over `shot`, a stamped capture of the screen it sits on: stamped LIVE · OVER A GAME RENDER, and BUILD
+  may go on it. Live is for UI over a still capture only (never a game film); it takes `extra=` but no `before=` or
+  `insets=`, which would show the capture without the UI. pagekit refuses any of these pictures without its capture
+  record. **Pitch cards**: `idea(..., kind='pitch', art=, tags=, rows={'How': ..., 'Get': ..., 'Costs': ...})` (and
+  `today(one, kind='pitch', rows=)`) for options with nothing to draw; the chips switch and pick them as any option.
 - **Finalized**: `answers` with the one in `picked`, `art` a small picture of it, `choices` with the picks he made.
   **Closed**: `why` the reason. Both are one line with Reopen.
 - `meta()`, `page.json` and the upload carry `questions` (`[{id, title, state, answers: [{id, name}], picked,
@@ -378,13 +391,16 @@ question lit and Keep open, and his CONTINUE closes it unless he pressed Keep op
   choice adds `kind: 'toggle'` with options `on`/`off`, a range `{id, title, kind: 'range', min, max, step, unit, today,
   picked: number}` with no options; `views` `[{key, label, options, picked}]`, `parts` `[{id, name, one}]`, each only where
   given), `previews` on a polishing one as
-  `[{file, src, answer, when, kind, sha256, by, t}]`, `file` its name under files/, `sha256` the source shot's); the h1's line counts what is open and finalized unless
+  `[{file, src, answer, when, kind, sha256, by, t}]`, `file` its name under files/, `sha256` the source shot's, plus
+  `live: true` on a live one (its own file and record are the base capture's), `before` and `extra` (each that same
+  `{file, src, kind, sha256, by, t}` shape) and `insets` (`[{at: [x, y], zoom, cap}]`) where given); the h1's line counts what is open and finalized unless
   `sub` is given. Open questions are items (a note on each as a whole), and so are an ideation question's ideas.
 - Standalone the kit draws the board's round bar itself under the page: how many open questions are left (no press,
   Close question or Not what I meant) with a button jumping to each, an arrow opening one line per question (its button as a chip and what is picked), and CONTINUE
   (CONTINUE TO BUILD when every open question is on BUILD), which checks first while one has no button and only says
   what it would send. Hosted the board draws it. `shot.js` checks the chips, the choices, the preview, the row, the
-  did line, the stamps, the fold, the bar and the kit's own pickers in a question, and hosted, every message above.
+  did line, the stamps, the fold, the bar, the kit's own pickers in a question, a preview's tools, film controls, a live preview
+  and a pitch-card option, and hosted, every message above.
 
 ## Reports
 

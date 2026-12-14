@@ -851,7 +851,7 @@ class Page:
                              'are grouped by the question they answer, never one big grid)')
         return self.groups_[-1]
 
-    def _screen(self, g, draw, ui, screen, size, view, name):
+    def _screen(self, g, draw, ui, screen, size, view, name, bar=False):
         """What an idea or today tile shows: a canvas drawn in code, or the real screen (a still of today under
         markup from the app's own classes, @@APP_CSS@@) with the draw function animating over it."""
         screen = screen if screen is not None else g['screen']
@@ -862,14 +862,15 @@ class Page:
         x, y, w, h = (int(n) for n in view.split(',')) if view else (0, 0, W, H)
         mk = [m if isinstance(m, El) else raw(m) for m in ([ui] if isinstance(ui, (str, El)) else (ui or ()))]
         sv = el('div', *([img(screen, alt='', cls='bg')] if screen else []), el('div', *mk, cls='kui'),
-                el('canvas', cls='kidraw', data_draw=draw, data_field=f'{W}x{H}', width=W, height=H, aria_label=name),
+                el('canvas', cls='kidraw', data_draw=draw, data_field=f'{W}x{H}', width=W, height=H, aria_label=name) if draw else None,
                 cls='kview', style=f'--w:{W}px;--h:{H}px;left:{-x}px;top:{-y}px')
-        return el('div', el('div', sv, cls='stage kistage', data_size=f'{w}x{h}'), cls='stagebox', data_nobar=True)
+        return el('div', el('div', sv, cls='stage kistage', data_size=f'{w}x{h}'), cls='stagebox', data_nobar=not bar or None)
 
-    def today(self, one, draw, ui=None, screen=None, size=None, view=None):
+    def today(self, one, draw=None, ui=None, screen=None, size=None, view=None, kind=None, rows=None, tags=(), art=None):
         """The group's TODAY tile, first in its row: what the game does now, on the same screen as the ideas, to
-        judge them against. No verdict: it is no option."""
+        judge them against. No verdict: it is no option. kind='pitch' makes it a pitch card as idea() does."""
         g = self._group('today()')
+        look = self._ideaface('today', 'What the game does now', one, draw, ui, screen, kind, rows, tags, art)
         if g['ideas'] or g.get('today'):
             raise SystemExit(f'today() comes first in group {g["label"]}, once')
         g['today'] = True
@@ -881,44 +882,75 @@ class Page:
             g['switch'].add(el('div', show, el('button', el('i'), 'Keep today', cls='kion kikeep', type='button',
                                                aria_pressed='false', title='None of these: keep what it does now'),
                                cls='kichip ktoday'))
+        if look is not None:
+            look[1].kids[0].kids[0].kids.insert(0, el('span', 'TODAY', cls='ktag'))
+            return g['grid'].add(el('article', *look, cls='kitoday pitch' + (' noart' if look[0] is None else ''),
+                                    data_show='today'))
         body = el('div', el('h3', el('span', 'TODAY', cls='ktag'), 'What the game does now'), el('p', one, cls='one'),
                   cls='body')
         return g['grid'].add(el('article', self._screen(g, draw, ui, screen, size, view, 'today'), body, cls='kitoday',
                                 data_show='today'))
 
-    def idea(self, label, name, one, draw, asks='clarify', ui=None, screen=None, size=None, view=None):
+    def _ideaface(self, label, name, one, draw, ui, screen, kind, rows, tags, art):
+        """An option that is not a drawing (r1105 F1): a pitch card, (its picture cell or None, its body), picked by the
+        same chips; None for an option drawn in code. rows {What: words} (What / Get / Costs), tags (words, 'rec' |
+        'big' | '') chips by the name, art a picture (a path, img(), or raw SVG)."""
+        if kind is None:
+            if draw is None:
+                raise SystemExit(f'{label}: draw= names its Mock.ideas function (or kind="pitch" for a card)')
+            if rows or tags or art is not None:
+                raise SystemExit(f'{label}: rows=, tags= and art= are a pitch card\'s: kind="pitch"')
+            return None
+        if kind != 'pitch':
+            raise SystemExit(f'{label}: kind is "pitch" or left out')
+        if draw is not None or ui is not None or screen is not None:
+            raise SystemExit(f'{label}: a pitch card is words and a picture (art=), never draw=, ui= or screen=')
+        head = el('header', el('h3', name), *[el('span', t, cls='tag ' + c if c else 'tag') for t, c in tags])
+        body = el('div', head, el('p', one, cls='one'), cls='body')
+        if rows:
+            body.add(el('dl', *[x for k, v in rows.items() for x in (el('dt', k), el('dd', v))]))
+        a = None
+        if art is not None:
+            a = el('div', art if isinstance(art, (El, raw)) else img(art, alt=name, w=680), cls='art')
+        return a, body
+
+    def idea(self, label, name, one, draw=None, asks='clarify', ui=None, screen=None, size=None, view=None, kind=None,
+             rows=None, tags=(), art=None):
         """One idea in the current group: its look over a gold label and name, one line, its switch (on or off) and the note
         line. draw names the page's Mock.ideas({K: (c, t, w, h, ui) => ...}) function, run every frame. Without a
         screen or ui it draws the whole picture on a 300 × 150 canvas. With them (or the group's screen) the card
         holds the real screen: screen a still of today, ui markup from the app's own classes laid over it in screen
         pixels, and draw animates a canvas over both at the screen's size (w × h); its ui argument is the markup's
-        box, for moving or rewording the mock-up every frame. A UI idea is drawn this way, never in flat shapes."""
+        box, for moving or rewording the mock-up every frame. A UI idea is drawn this way, never in flat shapes.
+        kind='pitch' (r1105 F1): a plan with nothing to draw is a pitch card in place of the drawing, art (a picture
+        left, a still of today or a capture), the name with tags ((words, 'rec' | 'big' | '')), one line and rows
+        ({'How': ..., 'Get': ..., 'Costs': ...}); the chips switch and pick it as any option."""
         g = self._group('idea()')
         if label in dict(self.items_):
             raise SystemExit(f'idea {label}: an item already has that label')
+        look = self._ideaface(label, name, one, draw, ui, screen, kind, rows, tags, art)
+        if look is None:
+            face, cls = [self._screen(g, draw, ui, screen, size, view, f'{label} {name}'),
+                         el('div', el('h3', name), el('p', one, cls='one'), cls='body')], 'kidea'
+        else:
+            face, cls = list(look), 'kidea pitch' + (' noart' if look[0] is None else '')
         if 'id' in g:  # an ideation question: its chip ends in POLISH or drop, set by pressing the chip it shows
             g['switch'].add(el('div', el('button', el('b', label, cls='ilabel'), name, el('span', 'drop', cls='kqtag'),
                                          cls='kishow', type='button', data_show=label, data_qpick=label,
                                          aria_pressed='false', aria_label=f'{label} {name}'), cls='kichip kqopt'))
             g['answers'].append((label, name))
-            self.items_.append((label, name))
-            g['ideas'] += 1
-            body = el('div', el('h3', name), el('p', one, cls='one'), cls='body')
-            return g['grid'].add(el('article', self._screen(g, draw, ui, screen, size, view, f'{label} {name}'), body,
-                                    cls='kidea', data_item=label, data_asks=asks, data_show=label))
-        # Its pick is on (Yes) or off (No, once another idea of its question is on or Keep today is): the switch in
-        # the row above the view sets it, so the seg itself stays hidden.
-        seg = _verdict_seg(label.lower(), ('Yes', 'No'))
-        body = el('div', el('h3', name), el('p', one, cls='one'), el('div', seg, cls='pickrow', hidden=True), cls='body')
-        g['switch'].add(el('div', el('button', el('b', label, cls='ilabel'), name, cls='kishow', type='button',
-                                     data_show=label, aria_pressed='false'),
-                           el('button', el('i'), el('span', 'On', cls='kon'), el('span', 'Off', cls='koff'), cls='kion',
-                              type='button', data_on=label.lower(), aria_pressed='false',
-                              aria_label=f'Go with {label} {name}'), cls='kichip'))
+        else:
+            # Its pick is on (Yes) or off (No, once another idea of its question is on or Keep today is): the switch in
+            # the row above the view sets it, so the seg itself stays hidden.
+            face[1].add(el('div', _verdict_seg(label.lower(), ('Yes', 'No')), cls='pickrow', hidden=True))
+            g['switch'].add(el('div', el('button', el('b', label, cls='ilabel'), name, cls='kishow', type='button',
+                                         data_show=label, aria_pressed='false'),
+                               el('button', el('i'), el('span', 'On', cls='kon'), el('span', 'Off', cls='koff'), cls='kion',
+                                  type='button', data_on=label.lower(), aria_pressed='false',
+                                  aria_label=f'Go with {label} {name}'), cls='kichip'))
         self.items_.append((label, name))
         g['ideas'] += 1
-        return g['grid'].add(el('article', self._screen(g, draw, ui, screen, size, view, f'{label} {name}'), body,
-                                cls='kidea', data_item=label, data_asks=asks, data_show=label))
+        return g['grid'].add(el('article', *face, cls=cls, data_item=label, data_asks=asks, data_show=label))
 
     # ---- questions (README: Questions)
     def question(self, id, title, state, why=None, answers=(), picked=None, choices=(), art=None, screen=None,
@@ -1091,14 +1123,20 @@ class Page:
         return sec
 
     def preview(self, shot=None, answer=None, when=None, ui=None, draw=None, screen=None, size='1440x900', view=None,
-                cap=None):
+                cap=None, before=None, insets=(), extra=(), live=None):
         """One picture of the polishing question above it: the real look of answer (its id) with the finer choices
         in when ({choice id: option id}); either left out means any. The preview shows the picture made for what is
         lit, else the one closest to it. shot is a render or capture; or real UI as an idea draws it: ui markup from
         the app's own classes over the still screen, draw animating it. A shot that is a film (.mp4, .webm) plays
         looping and muted in place of a picture. A shot with a capture record beside it
         (<shot>.real.json, which the capture step writes: macq.py fetch, the page-capture helper) gets the stamp
-        under it naming its kind, and meta() carries the record; with none it has no stamp, and the board refuses it."""
+        under it naming its kind, and meta() carries the record; with none it has no stamp, and the board refuses it.
+        Its tools (r1105 D1), a strip of tabs over the picture, one at a time: before, a stamped capture of today, makes
+        AGAINST TODAY (the compare slider, TODAY against THIS ROUND); insets, [(at (x, y) in the shot's pixels, zoom,
+        cap)], CLOSE-UPS of the shot; extra, stamped stills (a path or (path, caption)), MORE ANGLES. A film gets play,
+        pause and a scrub line. live is UI markup (the app's own classes, in the shot's pixels, `when=` on its parts
+        to follow the question's picks) drawn live over shot, a stamped capture of the screen it sits on (r1105 E1):
+        stamped LIVE · OVER A <its kind>, and draw may animate it. Every picture in it needs its capture record."""
         if cap is not None:
             raise SystemExit('preview(cap=) is gone: the stamp under a preview comes from its capture record, '
                              '<shot>.real.json (README: Questions)')
@@ -1113,8 +1151,22 @@ class Page:
             if c is None or v not in [o for o, _ in c.get('options', ())]:
                 raise SystemExit(f'preview of {q["id"]}: {k}={v} is not one of its finer choices')
             cond.append(f'{k}={v}')
-        rec = None
-        if shot and Path(shot).suffix.lower().lstrip('.') in VIDEO_EXTS:
+        rec, film = None, bool(shot) and Path(shot).suffix.lower().lstrip('.') in VIDEO_EXTS
+        where = f'preview of {q["id"]}'
+        if live is not None:
+            if not shot or film:
+                raise SystemExit(f'{where}: live= draws UI over a stamped capture of its screen, shot= a picture (never a '
+                                 'film: a world look, a film or a render stays a capture)')
+            if ui is not None or screen is not None:
+                raise SystemExit(f'{where}: live= is the markup and shot= the screen under it; no ui= or screen=')
+            rec = self._needs_record(shot, f'{where}: live= over {shot}')
+            if rec and rec['kind'] == 'game-film':
+                raise SystemExit(f'{where}: live= goes over a still capture, not a game film')
+            if before is not None or insets:
+                raise SystemExit(f'{where}: a live preview takes no AGAINST TODAY or CLOSE-UPS (they would show the '
+                                 'capture without the live UI); extra= stills are fine')
+            node = self._screen(q, draw or '', live, shot, size, view, q['id'], bar=True)
+        elif shot and film:
             build_media_type(shot, video=True)
             node, rec = el('video', src=raw(f'@@VID:{shot}@@'), autoplay=True, loop=True, muted=True, playsinline=True,
                            aria_label=f'{q["id"]} {" ".join(cond)}'), self._record(shot)
@@ -1123,13 +1175,77 @@ class Page:
         elif ui or draw:
             node = self._screen(q, draw or '', ui, screen, size, view, q['id'])
         else:
-            raise SystemExit(f'preview of {q["id"]}: a shot, or ui markup over a screen')
+            raise SystemExit(f'{where}: a shot, or ui markup over a screen')
+        tools = []  # (tab key, TAB WORDS, label over it, pane)
+        extras = {}
+        if before is not None:
+            if not shot or film:
+                raise SystemExit(f'{where}: before= is compared with a picture shot= (a film has no compare line)')
+            brec = self._needs_record(before, f'{where}: before={before}')
+            extras['before'] = self._shotrec(before, brec)
+            tools.append(('today', 'AGAINST TODAY', 'AGAINST TODAY · DRAG THE LINE', el(
+                'div', img(before, alt='TODAY'), img(shot, alt='THIS ROUND'), cls='compare', data_before='TODAY',
+                data_after='THIS ROUND'), el('p', el('b', 'TODAY'), el('b', QKINDS[brec['kind']]), cls='kqstamp kqtoday') if brec else None))
+        if insets:
+            if not shot or film:
+                raise SystemExit(f'{where}: insets= are close-ups of a picture shot=')
+            boxes, ins = [], []
+            for x in insets:
+                at, zoom, *rest = x
+                cap_ = rest[0] if rest else None
+                if len(at) != 2 or not zoom or zoom <= 1:
+                    raise SystemExit(f'{where}: an inset is ((x, y) in the shot\'s pixels, zoom over 1, caption)')
+                ins.append({'at': [int(at[0]), int(at[1])], 'zoom': zoom, 'cap': cap_})
+                boxes.append(el('div', img(shot, png=True), el('canvas', cls='fx'),
+                                el('span', f'{cap_} at {zoom:g} ×' if cap_ else f'at {zoom:g} ×', cls='cap'),
+                                cls='inset', data_at=f'{int(at[0])},{int(at[1])}', data_zoom=zoom, data_size='960x540'))
+            extras['insets'] = ins
+            tools.append(('close', 'CLOSE-UPS', 'CLOSE-UPS', el('div', *boxes, cls='kqcloses')))
+        if extra:
+            figs, recs = [], []
+            for x in extra:
+                path, words = (x, '') if isinstance(x, (str, Path)) else tuple(x)
+                xrec = self._needs_record(path, f'{where}: extra={path}')
+                recs.append(self._shotrec(path, xrec))
+                figs.append(el('figure', img(path, alt=words or Path(str(path)).stem, data_full=None),
+                               el('figcaption', el('b', QKINDS[xrec['kind']], cls='kqst') if xrec else None, words)))
+            extras['extra'] = recs
+            tools.append(('more', 'MORE ANGLES', 'MORE ANGLES · TAP ONE FOR 1:1', el('div', *figs, cls='stills kqangles')))
         q['previews'] += 1
         q['prevs_'].append({'src': str(shot) if shot else None, 'answer': answer, 'when': dict(when or {}),
-                            **({k: rec.get(k) for k in ('kind', 'sha256', 'by', 't')} if rec else {'kind': None})})
-        stamp = el('p', el('b', QKINDS[rec['kind']]), cls='kqstamp') if rec else None
+                            **({k: rec.get(k) for k in ('kind', 'sha256', 'by', 't')} if rec else {'kind': None}),
+                            **({'live': True} if live is not None else {}), **extras})
+        if live is not None and rec:
+            stamp = el('p', el('b', 'LIVE', cls='kqlive1'), el('b', 'OVER A ' + QKINDS[rec['kind']].lstrip('✓ ')),
+                       cls='kqstamp')
+        else:
+            stamp = el('p', el('b', QKINDS[rec['kind']]), cls='kqstamp') if rec else None
+        if tools:
+            strip = el('div', el('button', 'THIS ROUND', type='button', data_qtool='round', aria_pressed='true'),
+                       *[el('button', w, type='button', data_qtool=k, aria_pressed='false') for k, w, *_ in tools],
+                       cls='kqtools', role='group', aria_label=f'{q["id"]}: the preview\'s tools')
+            panes = [el('div', node, stamp, cls='kqtp', data_qtp='round')]
+            for k, _, lab, *pane in tools:
+                panes.append(el('div', el('p', lab, cls='kqlab'), *pane, cls='kqtp', data_qtp=k, hidden=True))
+            return q['prevs'].add(el('div', strip, *panes, cls='kqprev kqtooled', data_qwhen=' '.join(cond),
+                                     data_qkind=rec['kind'] if rec else None, data_qlive=live is not None or None))
         return q['prevs'].add(el('div', node, stamp, cls='kqprev', data_qwhen=' '.join(cond),
-                                 data_qkind=rec['kind'] if rec else None))
+                                 data_qkind=rec['kind'] if rec else None, data_qlive=live is not None or None))
+
+    def _needs_record(self, shot, what):
+        """A picture a preview's tools or live UI stand on: its capture record, or a refusal (every picture in a
+        preview is a real capture, r1105)."""
+        if not shot or Path(str(shot)).suffix.lower().lstrip('.') in VIDEO_EXTS:
+            raise SystemExit(f'{what}: a picture (png, jpg, webp), not a film')
+        rec = self._record(shot)
+        if rec is None and (self.assets / shot).is_file():
+            raise SystemExit(f'{what}: no capture record ({shot}.real.json, written by the capture step): every picture '
+                             'in a preview is a real capture with its record')
+        return rec  # None only while the picture is not there yet (a starter written without its shots)
+
+    def _shotrec(self, shot, rec):
+        """A tool picture's entry in the upload: a preview record's shape ({file, src, kind, sha256, by, t})."""
+        return {'file': None, 'src': str(shot), **({k: rec.get(k) for k in ('kind', 'sha256', 'by', 't')} if rec else {'kind': None})}
 
     def _record(self, shot):
         """The capture record beside a preview's shot, checked against the shot's bytes, or None."""
@@ -1245,10 +1361,20 @@ class Page:
                                 'picked': v['picked']} for v in q['views']]} if q['views'] else {}),
                  **({'parts': [{'id': i, 'name': n, 'one': o} for i, n, o in q['parts']]} if q['parts'] else {}),
                  **({'shown': q['shown']} if q['shown'] else {}),
-                 **({'previews': [{'file': self.picnames_.get(v['src']) if v['src'] else None, **v} for v in q['prevs_']]}
+                 **({'previews': [self._prevout(v) for v in q['prevs_']]}
                     if q['state'] == 'polishing' else {}),
                  **({'did': q['did']} if q['did'] else {}), **({'new': True} if q['new'] else {}),
                  **({'suggest_close': q['suggest']} if q['suggest'] else {})} for q in self.qs_]
+
+    def _prevout(self, v):
+        """One preview as the upload carries it: each picture's file is its uploaded name, once bundle() ran."""
+        f = lambda r: {**r, 'file': self.picnames_.get(r['src'])}
+        out = {'file': self.picnames_.get(v['src']) if v['src'] else None, **v}
+        if 'before' in out:
+            out['before'] = f(out['before'])
+        if 'extra' in out:
+            out['extra'] = [f(r) for r in out['extra']]
+        return out
 
     def kept(self, kept, dropped=(), notes='', rounds=None):
         """The KEPT FROM IDEAS box under the POLISH bar, on every Polish round: kept and dropped are

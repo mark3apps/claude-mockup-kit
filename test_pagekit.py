@@ -14,7 +14,7 @@ from PIL import Image
 
 import hosted
 import pagekit
-from pagekit import Page, raw
+from pagekit import Page, el, raw
 
 
 class Builder(unittest.TestCase):
@@ -652,6 +652,87 @@ class Builder(unittest.TestCase):
         self.record(kind='typed')
         with self.assertRaises(SystemExit):
             p.preview('shot.png')
+
+    def test_preview_tools_live_ui_and_their_records(self):
+        # r1105 D1 and E1: AGAINST TODAY, CLOSE-UPS and MORE ANGLES as tabs over the preview, a live UI over a stamped
+        # capture; every picture in them carries its record, and the upload names each as a preview record's shape
+        for n in ('today.png', 'side.png', 'hud.png'):
+            Image.new('RGB', (64, 40), (len(n), 0, 0)).save(self.dir / n)
+        for n in ('shot.png', 'today.png', 'side.png', 'hud.png'):
+            self.record(n)
+        p = Page('X', round=1, assets=self.dir, app_css=False)
+        p.question('Q1', 'T', 'polishing', answers=[('A1', 'a')])
+        p.preview('shot.png', answer='A1', before='today.png', insets=[((30, 20), 3, 'the hull')], extra=[('side.png', 'side on')])
+        q2 = p.question('Q2', 'U', 'polishing', answers=[('B1', 'b')])
+        q2.row('corner', 'CORNER', [('tl', 'top left'), ('tr', 'top right')])
+        p.preview('hud.png', answer='B1', live=el('div', 'SPEED', data_when='Q2.corner=tl'))
+        h = p.render()
+        for tab in ('THIS ROUND', 'AGAINST TODAY', 'CLOSE-UPS', 'MORE ANGLES'):
+            self.assertIn(f'>{tab}</button>', h)
+        self.assertIn('data-before="TODAY" data-after="THIS ROUND" class="compare"', h)
+        self.assertIn('the hull at 3 ×', h)
+        self.assertIn('<b class="kqlive1">LIVE</b><b>OVER A GAME RENDER</b>', h)
+        self.assertIn('data-when="Q2.corner=tl"', h)
+        out = self.dir / 'hosted'
+        p.bundle(out)
+        tooled, live = (q['previews'][0] for q in json.loads((out / 'page.json').read_text())['questions'])
+        self.assertEqual(tooled['before']['src'], 'today.png')
+        self.assertEqual(tooled['before']['kind'], 'game-render')
+        self.assertTrue((out / 'files' / tooled['before']['file']).is_file())
+        self.assertEqual(tooled['insets'], [{'at': [30, 20], 'zoom': 3, 'cap': 'the hull'}])
+        self.assertEqual([x['src'] for x in tooled['extra']], ['side.png'])
+        self.assertTrue((out / 'files' / tooled['extra'][0]['file']).is_file())
+        self.assertNotIn('live', tooled)
+        self.assertEqual((live['live'], live['src'], live['kind']), (True, 'hud.png', 'game-render'))
+        self.assertTrue((out / 'files' / live['file']).is_file())
+
+    def test_preview_tools_and_live_refuse_what_the_gate_would(self):
+        Image.new('RGB', (64, 40), (9, 0, 0)).save(self.dir / 'bare.png')
+        (self.dir / 'run.mp4').write_bytes(b'\x00\x00\x00\x18ftypmp42 stand-in film')
+        self.record('run.mp4', kind='game-film')
+        self.record()
+        p = Page('X', round=1, assets=self.dir, app_css=False)
+        p.question('Q1', 'T', 'polishing', answers=[('A1', 'a')])
+        cases = [
+            (lambda: p.preview('shot.png', before='bare.png'), 'no capture record'),
+            (lambda: p.preview('shot.png', extra=['bare.png']), 'no capture record'),
+            (lambda: p.preview('bare.png', live='<i></i>'), 'no capture record'),
+            (lambda: p.preview('run.mp4', live='<i></i>'), 'never a film'),
+            (lambda: p.preview('run.mp4', before='shot.png'), 'a film has no compare line'),
+            (lambda: p.preview('shot.png', live='<i></i>', before='shot.png'), 'no AGAINST TODAY'),
+            (lambda: p.preview('shot.png', insets=[((1, 2), 1)]), 'zoom over 1'),
+        ]
+        for fn, words in cases:
+            with self.assertRaises(SystemExit, msg=words) as e:
+                fn()
+            self.assertIn(words, str(e.exception))
+
+    def test_pitch_card_options_behind_the_chips(self):
+        # r1105 F1: an ideation option with nothing to draw is a pitch card, switched and picked by the same chips
+        p = Page('X', round=1, app_css=False)
+        p.question('Q1', 'T', 'ideation', shown='pitch cards, because a plan has nothing to draw')
+        p.today('Draws each flame fresh.', kind='pitch', rows={'Costs': '2 ms'})
+        p.idea('P1', 'Bake', 'Drawn once.', kind='pitch', tags=[('RECOMMENDED', 'rec')], rows={'Get': 'fast'})
+        p.idea('P2', 'Fewer', 'Halve them.', kind='pitch')
+        p.idea('P3', 'Share', 'One per hull.', kind='pitch', art='shot.png')
+        h = p.render()
+        self.assertEqual(h.count('class="kidea pitch'), 3)
+        self.assertIn('class="kitoday pitch noart"', h)
+        self.assertIn('<span class="tag rec">RECOMMENDED</span>', h)
+        self.assertIn('<dt>Get</dt><dd>fast</dd>', h)
+        self.assertIn('data-qpick="P1"', h)
+        self.assertNotIn('kidraw', h)
+        self.assertEqual([a['id'] for a in p.questions()[0]['answers']], ['P1', 'P2', 'P3'])
+        with self.assertRaises(SystemExit) as e:
+            p2 = Page('Y', round=1)
+            p2.question('Q1', 'T', 'ideation')
+            p2.idea('P1', 'a', 'b', kind='pitch', draw='x')
+        self.assertIn('never draw=', str(e.exception))
+        with self.assertRaises(SystemExit) as e:
+            p3 = Page('Z', round=1)
+            p3.question('Q1', 'T', 'ideation')
+            p3.idea('P1', 'a', 'b')
+        self.assertIn('draw= names', str(e.exception))
 
     def test_did_refuses_a_move_the_state_does_not_show(self):
         for state, did, words in (('ideation', ('MOVED TO POLISHING', 'w'), 'leaves it in polishing'),
