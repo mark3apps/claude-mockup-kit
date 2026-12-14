@@ -1303,12 +1303,16 @@
         b.after(row);
         return;
       }
-      Object.assign(qs[id], { press: null, touched: false, back: false, close: false });
+      // A question the thread suggests closing (r1095) comes with Close question lit and folds to its line: CONTINUE
+      // closes it unless he presses Keep open.
+      const sug = !!b.dataset.qsuggest;
+      Object.assign(qs[id], { press: null, touched: false, back: false, close: sug, sug, peek: false });
       const row = qMk('div', 'kqrow'), read = qMk('span', 'read'), btns = qMk('span', 'btns');
       row.dataset.qrow = id;
       QBTN[s].forEach(([k, w]) => { const x = qMk('button', 'qbtn', w); x.type = 'button'; x.dataset.qbtn = k; btns.append(x); });
       const close = qMk('button', 'qlink', 'Close question'); close.type = 'button'; close.dataset.qclose = '';
-      row.append(read, qMk('span', 'sp'), btns, close);
+      const fold = qMk('button', 'qlink qrefold', 'Fold ▴'); fold.type = 'button'; fold.dataset.qrefold = ''; fold.hidden = true;
+      row.append(read, qMk('span', 'sp'), btns, close, fold);
       const did = b.querySelector(':scope > .kqdid');
       b.append(row, qWordsBox(id, 'close', 'CLOSE QUESTION', 'Why close it? Type or dictate…'));
       if (did) did.after(qWordsBox(id, 'back', 'WHAT YOU MEANT', 'What did you mean? Type or dictate…'));
@@ -1387,14 +1391,15 @@
     if ((notes[id] || '').trim()) out.push(qMk('span', 'nt', '✎ your note on this question'));
     const prev = b.querySelector(':scope > .kqdid [data-qback]')?.dataset.qback;
     if (q.back) out.push(qMk('i', 'say', `goes back to ${(QW[prev] || 'where it was').toLowerCase()} with CONTINUE`));
-    else if (q.close) out.push(qMk('i', 'say', 'closes with CONTINUE'));
+    else if (q.close) out.push(qMk('i', 'say', q.sug ? 'closes with CONTINUE, as the thread suggests' : 'closes with CONTINUE'));
     else if (!btn) out.push(qMk('i', 'say wait', 'nothing lit yet: press one'));
     else if (!q.press) out.push(qMk('i', 'say', 'suggested from your picks'));
     read.replaceChildren(...out);
     row.querySelector('.btns').hidden = q.back || q.close;
     const cl = row.querySelector('[data-qclose]');
-    cl.textContent = q.close ? 'Keep it open' : 'Close question'; cl.hidden = q.back;
-    b.querySelector(':scope > .kqwords.close').hidden = !q.close;
+    cl.textContent = q.close ? (q.sug ? 'Keep open' : 'Keep it open') : 'Close question'; cl.hidden = q.back;
+    b.querySelector(':scope > .kqwords.close').hidden = !q.close || q.sug;
+    b.classList.toggle('kqfold', !!(q.sug && q.close));
     const bw = b.querySelector(':scope > .kqwords.back');
     if (bw) bw.hidden = !q.back;
     const bk = b.querySelector(':scope > .kqdid [data-qback]');
@@ -1406,6 +1411,76 @@
       const st = q.back && prev ? prev : q.state;
       chip.className = `qst q-${st}`; chip.replaceChildren(qMark(st), QW[st]);
     }
+    qFoldDraw(b, q);
+  }
+  // A press of ANSWER or IDEATE MORE (ideation) or POLISH MORE folds the question to one quiet line (r1079, Mark's A4
+  // and B1): a pink tick, its id and title, the button's word, then his picks and note. Only a press folds, never a
+  // dashed suggestion; BUILD, a polishing IDEATE, Close question and Not what I meant leave it open. A tap on the line
+  // opens it with the press kept (peek) and a Fold link in its row; a restored press comes back folded (G1). Nothing
+  // of it is stored or sent: the board tells folded from the state message's btn and lit.
+  const qFoldBtn = q => (q.state === 'ideation' && (q.press === 'answer' || q.press === 'ideate')) || (q.state === 'polishing' && q.press === 'polish');
+  const qFolded = id => { const q = qs[id]; return !!q && qFoldBtn(q) && !q.peek && !q.back && !q.close; };
+  // What is left on the round: an open question with no press, Not what I meant or Close question (r1079, Mark's E2);
+  // a dashed suggestion is still left.
+  const qLeft = b => { const q = qs[b.dataset.q]; return !!q && !q.press && !q.back && !q.close; };
+  function qFoldSays(b, q) {
+    const nm = (h, k) => { const x = h.querySelector(`[data-qo="${CSS.escape(k)}"], .kishow[data-qpick="${CSS.escape(k)}"]`); if (!x) return ''; const c = x.cloneNode(true); c.querySelectorAll('b, .kqtag, .ilabel').forEach(e => e.remove()); return c.textContent.trim(); };
+    if (q.state === 'ideation') return q.picked.length ? q.picked.map(k => `${k} ${nm(b, k)}`).join(' · ') : 'more ideas · nothing picked';
+    return [`${q.ans} ${nm(b, q.ans)}`, ...qChoices(b).map(seg => `${(seg.dataset.qtitle || seg.dataset.qc).toLowerCase()} ${nm(seg, q.ch[seg.dataset.qc])}`)].join(' · ');
+  }
+  function qFoldDraw(b, q) {
+    const id = b.dataset.q, on = qFolded(id), fl = b.querySelector(':scope > .kqrow [data-qrefold]');
+    b.querySelector(':scope > .qtick')?.remove();
+    b.classList.toggle('kqtick', on);
+    if (fl) fl.hidden = !(q.peek && qFoldBtn(q) && !q.back && !q.close);
+    if (!on) return;
+    const word = qBtnWord(q.state, q.press), note = (notes[id] || '').trim(), title = qTitle(b);
+    const line = qMk('div', 'qtick'), ans = qMk('span', 'ans', qFoldSays(b, q)), tick = qMk('i', 'tick', '✓'), car = qMk('i', 'car', '▾');
+    if (note) ans.append(qMk('span', 'nt', ` ✎ ${note.length > 46 ? `${note.slice(0, 44)}…` : note}`));
+    tick.setAttribute('aria-hidden', 'true'); car.setAttribute('aria-hidden', 'true');
+    line.dataset.qopen = ''; line.tabIndex = 0; line.setAttribute('role', 'button'); line.setAttribute('aria-expanded', 'false');
+    line.setAttribute('aria-label', `${id} ${title}: ${word}. Open the question`); line.title = 'Open the question again';
+    line.append(tick, qMk('b', 'kq', id), qMk('span', 't', title), qMk('span', 'w', word), ans, car);
+    b.append(line);
+  }
+  // The fold's motion (r1079, Mark's D3): the question shrinks to its line, then the page moves on to the next question
+  // left, its top just under the frame's; none left, the line stays in view. Each tween ends on its own, unlike
+  // Mock.frame, and stops when the page runs again; reduced motion jumps.
+  const qStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const qEase = u => 1 - (1 - u) ** 3;
+  function qTween(ms, fn, done) {
+    const t0 = performance.now();
+    const step = now => { if (run.signal.aborted) return; const u = Math.max(0, Math.min(1, (now - t0) / ms)); fn(qEase(u)); if (u < 1) requestAnimationFrame(step); else done(); };
+    requestAnimationFrame(step);
+  }
+  function qScrollTo(y, ms, done) {
+    const s = document.scrollingElement || document.documentElement, y0 = s.scrollTop, y1 = Math.max(0, Math.min(y, s.scrollHeight - innerHeight));
+    if (Math.abs(y1 - y0) < 2 || qStill()) { s.scrollTop = y1; return done(); }
+    qTween(ms, u => { s.scrollTop = y0 + (y1 - y0) * u; }, done);
+  }
+  function qSettle(b) {
+    const s = document.scrollingElement || document.documentElement, at = e => e.getBoundingClientRect().top + s.scrollTop;
+    const left = qOpen().filter(qLeft), next = left.find(x => b.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING) || left[0];
+    const done = () => { qHold = 0; qWatch(); };
+    if (next) return qScrollTo(at(next) - 12, 420, done);
+    if (b.getBoundingClientRect().top < 12) return qScrollTo(at(b) - 12, 260, done);
+    done();
+  }
+  function qFoldNow(b, touch = true) {
+    const id = b.dataset.q, h0 = b.getBoundingClientRect().height;
+    qHold = Date.now() + 2000;
+    qChanged(id, touch);
+    if (!qFolded(id)) return;
+    const h1 = b.getBoundingClientRect().height, end = () => { b.style.height = b.style.overflow = ''; fit(); qSettle(b); };
+    if (qStill()) return end();
+    b.style.overflow = 'hidden'; b.style.height = `${h0}px`;
+    qTween(220, u => { b.style.height = `${h0 + (h1 - h0) * u}px`; }, end);
+  }
+  function qUnfold(b) {
+    const q = qs[b.dataset.q];
+    if (!q) return;
+    q.peek = true; qDraw(b.dataset.q); fit();
+    b.querySelector(':scope > .kqrow [data-qbtn].on')?.focus({ preventScroll: true });
   }
   function qReopenDraw(b, q) {
     const row = b.nextElementSibling && b.nextElementSibling.matches('.kqrow.reopen') ? b.nextElementSibling : null, re = b.querySelector('[data-qact="reopen"]');
@@ -1425,7 +1500,7 @@
     const b = qBlock(id), q = qs[id];
     if (!b || !q) return '';
     if (q.back) { const w = qWords(id, 'back'); return `not what I meant${w ? `: "${w}"` : ''}`; }
-    if (q.close) { const w = qWords(id, 'close'); return `close question${w ? `: "${w}"` : ''}`; }
+    if (q.close) { const w = qWords(id, 'close'); return `close question${q.sug ? ' (the thread suggests it)' : ''}${w ? `: "${w}"` : ''}`; }
     const btn = qBtn(id);
     if (!btn) return '';
     const word = qBtnWord(q.state, btn);
@@ -1442,7 +1517,8 @@
         btn, touched: !!q.touched };
       if (btn) out.lit = q.press ? 'pressed' : 'suggested';
       if (q.back) out.back = { text: qWords(id, 'back') };
-      if (q.close) out.close = { text: qWords(id, 'close') };
+      if (q.close) out.close = { text: qWords(id, 'close'), ...(q.sug ? { suggested: true } : {}) };
+      else if (q.sug && (q.state === 'ideation' || q.state === 'polishing')) out.keep = true;
       if (q.reopen) out.reopen = true;
       return out;
     });
@@ -1473,10 +1549,11 @@
   }
   // A button pressed goes solid; pressed again it lets go, back to what the page suggests.
   function qPress(b, x) {
-    const q = qs[b.dataset.q];
+    const id = b.dataset.q, q = qs[id];
     if (!q) return;
-    q.press = q.press === x.dataset.qbtn ? null : x.dataset.qbtn;
-    qChanged(b.dataset.q);
+    q.press = q.press === x.dataset.qbtn ? null : x.dataset.qbtn; q.peek = false;
+    if (qFolded(id)) return qFoldNow(b);
+    qChanged(id);
   }
   // Not what I meant and Close question: the words box opens (dictation in it hosted), and both ride with CONTINUE.
   function qToggle(b, w) {
@@ -1485,7 +1562,7 @@
     q[w] = !q[w];
     if (q[w]) q[w === 'back' ? 'close' : 'back'] = false;
     qChanged(id);
-    if (q[w]) b.querySelector(`:scope > .kqwords.${w} textarea`)?.focus();
+    if (q[w] && !(w === 'close' && q.sug)) b.querySelector(`:scope > .kqwords.${w} textarea`)?.focus();
   }
   function qGoto(id) {
     const b = qBlock(id);
@@ -1570,10 +1647,18 @@
   }
   function qBarDraw() {
     if (!qBar) return;
-    const open = qLive(), done = open.filter(b => qAnswered(b.dataset.q)), left = open.filter(b => !qAnswered(b.dataset.q));
+    const open = qLive(), left = open.filter(qLeft);
     const sum = qBar.querySelector('.sum');
+    // What is left, a button per question (r1079, Mark's E2): dashed where a suggestion would go with CONTINUE, amber
+    // where nothing would; the phone keeps the count and the next one.
     if (!open.length) sum.replaceChildren(qMk('b', '', `All ${qBlocks().filter(x => x.dataset.qstate !== 'closed').length} decided`));
-    else sum.replaceChildren(qMk('b', '', `${done.length} of ${open.length} answered`), left.length ? ` · ${left.map(b => b.dataset.q).join(', ')} still to answer` : ' · ready');
+    else if (!left.length) sum.replaceChildren(qMk('b', '', `All ${open.length} answered`), qMk('span', 'of', ' · ready to send'));
+    else sum.replaceChildren(qMk('b', '', `${left.length} left`), ...left.map(b => {
+      const id = b.dataset.q, x = qMk('button', `qleft ${qBtn(id) ? 'sg' : 'none'}`);
+      x.type = 'button'; x.dataset.qgo = id; x.title = `${qTitle(b)} · ${qBtn(id) ? `${qBtnWord(qs[id].state, qBtn(id))} suggested` : 'no answer yet'}`;
+      x.append(qMark(qs[id].state), id);
+      return x;
+    }), qMk('span', 'of', `of ${open.length}`));
     sum.classList.toggle('warn', qArmed);
     const go = qBar.querySelector('[data-qbar="continue"]');
     go.textContent = qToBuild() ? 'CONTINUE TO BUILD' : 'CONTINUE'; go.classList.toggle('fin', qToBuild()); go.disabled = !open.length;
@@ -1613,6 +1698,8 @@
     qBarMake();
     Object.keys(qs).forEach(qDraw);
     document.addEventListener('click', e => {
+      const line = e.target.closest('.qtick[data-qopen]');
+      if (line) return qUnfold(line.closest('.kqb[data-q]'));
       const x = e.target.closest('button, a[data-qgo]');
       if (!x) return;
       const b = x.closest('.kqb[data-q]');
@@ -1620,6 +1707,7 @@
       if (x.matches('[data-qo]') && b) return qOption(b, x);
       if (x.matches('[data-qbtn]')) { const rb = b || qBlock(x.closest('[data-qrow]')?.dataset.qrow || ''); if (rb) return qPress(rb, x); }
       if (x.matches('[data-qclose]') && b) return qToggle(b, 'close');
+      if (x.matches('[data-qrefold]') && b) { qs[b.dataset.q].peek = false; return qFoldNow(b, false); }
       if (x.matches('[data-qback]') && b) return qToggle(b, 'back');
       if (x.matches('[data-qgo]')) { e.preventDefault(); return qGoto(x.dataset.qgo); }
       if (x.matches('[data-qact]')) return qAct(x);
@@ -1637,6 +1725,7 @@
     }, on);
     document.addEventListener('keydown', e => {
       if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-qadd]')) { e.preventDefault(); qAct(e.target.closest('.kqadd').querySelector('[data-qact="add"]')); }
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.qtick[data-qopen]')) { e.preventDefault(); qUnfold(e.target.closest('.kqb[data-q]')); }
     }, on);
     let queued = false;
     addEventListener('scroll', () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!run.signal.aborted) qWatch(); }); }, { ...on, passive: true });
@@ -1660,9 +1749,10 @@
         if ('reopen' in r || 'btn' in r) q.reopen = r.reopen === true;
         if ('btn' in r || 'lit' in r) q.press = q.reopen && r.lit === 'pressed' && QREOPEN[q.state].some(([k]) => k === r.btn) ? r.btn : null;
       } else {
-        if ('btn' in r || 'lit' in r) q.press = r.lit === 'pressed' && QBTN[q.state].some(([k]) => k === r.btn) ? r.btn : null;
+        if ('btn' in r || 'lit' in r) { q.press = r.lit === 'pressed' && QBTN[q.state].some(([k]) => k === r.btn) ? r.btn : null; q.peek = false; }
         if (typeof r.touched === 'boolean') q.touched = r.touched;
         ['back', 'close'].forEach(w => {
+          if (w === 'close' && q.sug) { q.close = r.keep !== true || !!(r.close && typeof r.close === 'object'); return; }
           if (!(w in r) && !('btn' in r)) return;
           const on = !!(r[w] && typeof r[w] === 'object') && (w !== 'back' || !!b.querySelector(':scope > .kqdid'));
           q[w] = on;
