@@ -2,9 +2,10 @@
 """Starter page for a prototype round (README: Questions). Copy it as make.py, rename the title, then replace every
 part marked EDIT. The page lists the prototype's questions in order, each in its state on the card: ideation
 (quick options drawn in code, TODAY first), polishing (the one or two answers kept, in the real look, with finer
-choices beside one preview), finalized and closed (one line each). Mark acts on each question from the bar; the page
-never moves a state itself. `python3 make.py` writes page.html; `python3 make.py --hosted DIR` writes what the board
-gets."""
+choices beside one preview), finalized and closed (one line each). Mark presses a button under each open question
+and sends the whole round with one CONTINUE; the next round says what the thread did with each (did=), and the board
+takes a polishing preview only with its capture record beside it (<shot>.real.json). `python3 make.py` writes
+page.html; `python3 make.py --hosted DIR` writes what the board gets."""
 import sys
 sys.path.insert(0, '/home/user/claude-mockup-kit')  # EDIT if the kit's clone is elsewhere
 from pagekit import Page
@@ -17,8 +18,10 @@ p.lede('EDIT: one paragraph on what this prototype settles. Each question below 
 p.question('Q1', 'Where does the speed readout sit?', 'finalized', answers=[('A2', 'A strip along the bottom')],
            art='shots/a2.png')
 
-# EDIT: a polishing question: the answers it was narrowed to, its finer choices, and a real render per combination.
+# EDIT: a polishing question: the answers it was narrowed to, its finer choices, and a real render per combination,
+# each with the capture record the capture step wrote beside it. did= says what the thread did with his last press.
 p.question('Q2', 'Does the flame read at speed?', 'polishing', why='The preview on the left, every choice beside it.',
+           did=('MOVED TO POLISHING', 'You answered with B1 and B2 and left no note.'), new=True,
            answers=[('B1', 'Flame stretches with speed'), ('B2', 'A stream, not puffs')],
            choices=[('len', 'LONGEST', [('1', '1 ship length'), ('2', '2 ship lengths')], '2'),
                     ('core', 'CORE', [('white', 'white'), ('blue', 'blue')])])
@@ -27,7 +30,8 @@ for a in ('B1', 'B2'):
         p.preview(f'shots/{a.lower()}-{n}.png', answer=a, when={'len': n})
 
 # EDIT: an ideation question: TODAY, then three to five quick options drawn in code.
-p.question('Q3', 'How does the flame show a turn?', 'ideation', why='Read the turn at a glance, without a readout.')
+p.question('Q3', 'How does the flame show a turn?', 'ideation', why='Read the turn at a glance, without a readout.',
+           did=('STAYS IN IDEATION', 'You asked for more ideas: these four are new.'), new=True)
 p.today('The flame points straight back, whatever the turn.', draw='straight')
 p.idea('C1', 'The jet bends', 'The flame lags the turn and bends away from it.', draw='bend')
 p.idea('C2', 'One side flares', 'The outer nozzle burns brighter in a turn.', draw='flare')

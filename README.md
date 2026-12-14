@@ -140,8 +140,8 @@ Build from these before writing anything new. Markup and script details are unde
 | Store and views | `store(data)`, `stage.view(name, cls)` | `script#mock-store`, `[data-view]`, `Mock.store`, `Mock.put(patch)`, `Mock.view(name, (store, picks) => node)`, `Mock.h(sel, props, ...kids)` | The app's own state apart from the picks; each view draws a surface from it and draws again after every `put()` and pick, so a press on one surface shows on all; `bind:` fields keep their caret |
 | App widgets | (script) `webapp()` | `Mock.menu(anchor, items)`, `Mock.dialog({ title, body, actions, at })`, `Mock.notice(at, text, { tone })`, `Mock.flash(target)`, `Mock.sortable(list, { onReorder })`, `Mock.drag(node, { to, onDrop })`, `Mock.closeAll()` | A menu by its trigger, a modal, the app's own toast, a glow where a change landed, drag to reorder and drag onto a target, inside the surface and at its scale; on a phone surface menus and dialogs are bottom sheets. Escape and a press outside close them |
 | Steps | `steps(key, [(value, words)], label)` | `.ksteps[data-steps] > button[data-step]`, `data-when="step=2"` | The moments of a flow one at a time, with back and next; not a pick, so it never reaches the send |
-| Question | `question(id, title, state, why, answers, picked, choices, art, screen, size, view)`; `today()` and `idea()` after an ideation one | `nav.kqchips > a[data-qgo]`, `.kqb[data-q][data-qstate]` (`section.kqb` with `.qhd > .qst`, `h3 > b.kq`, `p.why`; `div.kqb.qline` with `.t`, `.ans`, `button.qlink[data-qact="reopen"]`), `.kqadd` (`input[data-qadd]`, `button[data-qact="add"]`), `.kqbar` | One question of a prototype in its state on the card: ideation (option chips over one view, each chip ending POLISH or drop, TODAY first and never picked, the count under them), polishing (the preview left, ANSWER and each finer choice right), finalized or closed (one line with Reopen). The state chips go over the first, Add a question after the last; standalone the kit draws the board's bar under the page. Its picks and the question in view travel in the state message; see Questions |
-| Polishing preview | `preview(shot, answer, when, ui, draw, screen, size, view, cap)` | `.kqprevs > .kqprev[data-qwhen="answer=B1 len=2"]` (`img` or `.stagebox`, `.real`), `p.kqshow` | One picture of the polishing question above it: the real look of an answer with given finer choices. The preview shows the one made for what is lit, else the closest (fewest lit picks it contradicts), and says what is showing under it |
+| Question | `question(id, title, state, why, answers, picked, choices, art, screen, size, view, did, new)`; `today()` and `idea()` after an ideation one | `nav.kqchips > a[data-qgo]`, `.kqb[data-q][data-qstate]` (`section.kqb` with `.qhd > .qst` (`i.qnew`), `h3 > b.kq`, `.kqdid > button[data-qback]`, `p.why`, `.kqrow` (`button.qbtn[data-qbtn]`, `button[data-qclose]`), `.kqwords.back/.close`; `div.kqb.qline` with `.t`, `.ans`, `button.qlink[data-qact="reopen"]`), `.kqadd` (`input[data-qadd]`, `button[data-qact="add"]`), `.kqbar` + `.kqpeek` | One question of a prototype in its state on the card: ideation (option chips over one view, each chip ending POLISH or drop, TODAY first and never picked, the count under them), polishing (the preview left, ANSWER and each finer choice right), finalized or closed (one line with Reopen). Each open one ends in its row of buttons (IDEATE MORE / ANSWER, or IDEATE / POLISH MORE / BUILD) and Close question; `did` puts the thread's move under its title with Not what I meant, `new` the NEW chip. The state chips go over the first, Add a question after the last; standalone the kit draws the board's round bar under the page. Its picks, its button and the question in view travel in the state message; see Questions |
+| Polishing preview | `preview(shot, answer, when, ui, draw, screen, size, view)` | `.kqprevs > .kqprev[data-qwhen="answer=B1 len=2"][data-qkind]` (`img` or `.stagebox`, `p.kqstamp`), `p.kqshow` | One picture of the polishing question above it: the real look of an answer with given finer choices. The preview shows the one made for what is lit, else the closest (fewest lit picks it contradicts), and says what is showing under it. A shot with its capture record beside it (`<shot>.real.json`) carries the stamp naming its kind (✓ GAME RENDER, ✓ GAME FILM, ✓ REAL PAGE CAPTURE) |
 | Kept box | `kept(kept, dropped, notes, rounds)` | `.kkept` (`h4`, `ul > li`, `li.gone > s`, `button.kback[data-back="ideas"]`) | Under the POLISH bar on every Polish round: the ideas kept with their labels, the dropped ones struck through, the reviewer's notes and Back to Ideas |
 
 ### Picks above are the answer
@@ -241,16 +241,17 @@ it beside its own send bar, and the board sends the picks and notes back to the 
 | Way | Message | When |
 |---|---|---|
 | page → board | `{mockkit: 1, type: 'ready', v: 1, title, round, items: [{label, name}], phase}` | once the kit has started; `phase` (`ideas` or `polish`) only on a page that declares one (Two phases) |
-| page → board | `{type: 'state', picks, state, notes: {label: words}, parts, summary, picked, total, focus, questions, q}` | after every pick, note and component change; on a page of questions (Questions) also `questions` (`[{id, state, picked, choices: {choice id: option id}}]`, every question on the page) and `q`, the open question in view (`null` with none), and each open question counts in `picked`/`total` and says its picks in `summary` (`Q4 polish D1, D3; drop D2`, `Q3 C1; heal time 10 min`); the GENERAL NOTES box is item `ALL`, so its words are `notes.ALL` and `ALL note` in `summary`; `summary` reads `E1 Keep · E2 Change · E3 not picked yet · layout B`, each choice outside the items adding its `data-say` words at the end, so the board's send text carries every pick; `parts` is each component's own state (a size lineup's sizes, a cost chart's edits), which the board keeps with the draft and the sent round; `picked`/`total` count items with pickers plus one per such component; `focus` is the item dictation would write into |
+| page → board | `{type: 'state', picks, state, notes: {label: words}, parts, summary, picked, total, focus, questions, q, adds}` | after every pick, note and component change; on a page of questions (Questions) also `questions` (`[{id, state, picked, choices: {choice id: option id}, btn, lit, touched, back, close, reopen}]`, every question on the page: `btn` the button lit under it, `ideate` or `answer` in ideation, `ideate`, `polish` or `build` in polishing, `null` with none; `lit` `suggested` (dashed, from his picks) or `pressed` (solid), absent with no `btn`; `touched` true once he picked, lit, typed or pressed anything in it; `back: {text}` after Not what I meant and `close: {text}` after Close question, with his words; `reopen: true` on a finalized or closed one reopened on the page, its `btn` from its row), `q`, the open question in view (`null` with none), and `adds`, the questions added on the page (on the round's board, below); each open or reopened question counts in `picked`/`total` once it has a button (or back or close) and says it in `summary` (`Q3 ANSWER D1, D3 · Q4 IDEATE MORE · Q2 BUILD B2; reach near the blow · Q5 not what I meant: "..."`); Not what I meant's and Close question's words never go in `notes`; the GENERAL NOTES box is item `ALL`, so its words are `notes.ALL` and `ALL note` in `summary`; `summary` reads `E1 Keep · E2 Change · E3 not picked yet · layout B`, each choice outside the items adding its `data-say` words at the end, so the board's send text carries every pick; `parts` is each component's own state (a size lineup's sizes, a cost chart's edits), which the board keeps with the draft and the sent round; `picked`/`total` count items with pickers plus one per such component; `focus` is the item dictation would write into |
 | page → board | `{type: 'ask', item, name, ask, words, text}` | an ask pressed (Animate on an item with a flipbook plays it instead) |
 | page → board | `{type: 'mic', item, key, up}` | the mic pressed, or ⌘D anywhere in the page (`key: true`, once per press, never for the key's repeats); `up: true` when that ⌘D is let go, which the board reads as the end of a held dictation |
 | page → board | `{type: 'key', key: 'Escape'}` | Esc the page itself does not use |
 | page → board | `{type: 'back', to: 'ideas'}` | Back to Ideas pressed in a Polish page's kept box: the board puts the card back in the Ideas half |
-| page → board | `{type: 'act', q, act: 'reopen'}`, `{type: 'act', act: 'add', text}` | Reopen on a finalized or closed question's line; Add a question with its words |
-| board → page | `{mockshell: 1, type: 'restore', state, notes, parts, questions}` | a draft or a sent round's picks, notes and component state; `questions` as the state message sends them, each kept only where it names this page's options |
+| page → board | `{type: 'act', q, act: 'reopen'}`, `{type: 'act', act: 'add', text}` | Reopen on a finalized or closed question's line; Add a question with its words; only until the board says `round` |
+| board → page | `{mockshell: 1, type: 'round'}` | once after `ready`, from a board that sends a round with one CONTINUE: from then on Reopen and Add a question wait on the page and ride in the state message (`reopen`, `adds`), never as `act` |
+| board → page | `{mockshell: 1, type: 'restore', state, notes, parts, questions, adds}` | a draft or a sent round's picks, notes and component state; `questions` as the state message sends them, each kept only where it names this page's options and buttons, plus `new: true` on a question the board marks changed since the last round (the NEW chip) |
 | board → page | `{type: 'goto', q}` | scroll that question into view (the bar's arrows and marks) |
-| board → page | `{type: 'sent', q, act, say}` | a send on that question reached the thread: it folds to one line saying `say` |
-| board → page | `{type: 'note', item, text}` | dictated words: the note's whole text so far |
+| board → page | `{type: 'sent', q, act, say}` | a per-question send reached the thread (the board before `round`): it folds to one line saying `say` |
+| board → page | `{type: 'note', item, text}` | dictated words: the note's whole text so far; `item` `Q3:back` or `Q3:close` is Not what I meant's or Close question's words box (its mic posts that item too) |
 | board → page | `{type: 'listen', item}` | that note box shows listening (red); `item: null` stops |
 | board → page | `{type: 'mic', why}` | why dictation cannot work here (the mics dim and say it); `why: ''` clears it |
 | board → page | `{type: 'asked', item, ask}` | the ask reached the thread: its button gets a ✓ |
@@ -303,11 +304,16 @@ or changes clicks, opens, takes typing or drags, and what one surface does shows
 
 A prototype's page lists its questions in order, each in the state the card holds for it (r1021): **ideation**
 (four or five quick options), **polishing** (narrowed to one or two, in the real look), **finalized** or **closed**.
-Mark moves each one on its own from the board's bar, which follows the question in view: REVISE asks for another
-round of it, MOVE FORWARD takes an ideation question's picked options to polishing (the rest are dropped) or
-finalizes a polishing question's lit answer with its lit finer choices; its ⋯ has Back to ideation and Close
-question, and the page's own Reopen and Add a question go to the board as `act`. The thread never moves a state: it
-builds each question as the card has it, and the board refuses an upload that differs. Start from `questions.py`.
+Under each open question one row of buttons says what Mark wants of it (r1043): IDEATE MORE or ANSWER in ideation,
+IDEATE, POLISH MORE or BUILD in polishing, and a quiet Close question. The page lights the likely one dashed from his
+picks ("suggested from your picks"): ideation with an option picked lights ANSWER (a note too), with none IDEATE
+MORE; polishing lights BUILD once he touched it, POLISH MORE with a note on it, and nothing while untouched. A press
+makes it solid; pressed again it lets go. Nothing leaves the page until the round's one CONTINUE in the board's bar,
+which sends every question's button at once; BUILD finalizes there. The thread then chooses an ANSWERed ideation
+question's next state (polishing, or another ideation round) and says so on the next round with `did`; Not what I
+meant on that line shows the question back where it was, opens a words box (dictation hosted) and rides with
+CONTINUE. The thread never finalizes, closes or reopens: the board refuses an upload that does. Start from
+`questions.py`.
 
 - `question(id, title, state, ...)` once per question, in the card's order and with its ids (Q1, Q2...). A page has
   questions or a phase, never both.
@@ -316,16 +322,24 @@ builds each question as the card has it, and the board refuses an upload that di
   picks it (POLISH) or drops it again, and TODAY is there to compare against, never picked.
 - **Polishing**: `answers` the one or two it was narrowed to, `choices` the finer choices beside the preview
   (`[(id, TITLE, [(option id, name)], picked)]`, none is fine), then a `preview()` per answer and combination worth
-  showing, each a real render (`shot`) or real UI (`ui` over a `screen`). Everything lit is his pick.
+  showing, each a real capture (`shot`) with its capture record beside it: `<shot>.real.json`, `{kind: game-render |
+  game-film | page-capture, sha256: of the shot's bytes, by, t}`, which the capture step writes (`macq.py fetch`,
+  the page-capture helper), never the thread. The stamp under it names the kind only; pagekit refuses a record of
+  another picture, and the board refuses a polishing preview with none. Everything lit is his pick.
+- `did=(head, why)` on an open question the thread moved or kept since the last round: head `MOVED TO POLISHING`,
+  `STAYS IN IDEATION` or `BACK TO IDEATION`, why one sentence in his terms (`You took on D1 and D3 with no notes.`).
+  `new=True` draws the NEW chip; the board also marks it, from what changed since the last round.
 - **Finalized**: `answers` with the one in `picked`, `art` a small picture of it, `choices` with the picks he made.
   **Closed**: `why` the reason. Both are one line with Reopen.
 - `meta()`, `page.json` and the upload carry `questions` (`[{id, title, state, answers: [{id, name}], picked,
-  choices: [{id, title, options: [{id, name}], picked}]}]`); the h1's line counts what is open and finalized unless
+  choices: [{id, title, options: [{id, name}], picked}], previews, did, new}]`, `previews` on a polishing one as
+  `[{file, src, answer, when, kind, sha256, by, t}]`, `file` its name under files/, `sha256` the source shot's); the h1's line counts what is open and finalized unless
   `sub` is given. Open questions are items (a note on each as a whole), and so are an ideation question's ideas.
-- Standalone the kit draws the board's bar itself under the page: the question in view, the marks of every question
-  with it ringed, the arrows to the previous and next open one, ⋯, REVISE and MOVE FORWARD (dim until an ideation
-  question has a pick), which only say what they would send. `shot.js` checks the chips, the choices and the
-  preview, and hosted, every message above.
+- Standalone the kit draws the board's round bar itself under the page: how many open questions are answered and
+  which are left, an arrow opening one line per question (its button as a chip and what is picked), and CONTINUE
+  (CONTINUE TO BUILD when every open question is on BUILD), which checks first while one has no button and only says
+  what it would send. Hosted the board draws it. `shot.js` checks the chips, the choices, the preview, the row, the
+  did line, the stamps and the bar, and hosted, every message above.
 
 ## Two phases
 
