@@ -25,15 +25,19 @@
     return Object.values(out);
   }
 
-  // "layout=A,B bg!=dim hud !cheat": every space-separated term must hold.
+  // "layout=A,B bg!=dim hud !cheat": every space-separated term must hold. "Q2.answer=B1 Q2.len=2 Q2.ship=T2" reads a
+  // question's lit answer (in ideation the option on show), finer choices and LOOKING AT setters (r1105); a bare
+  // "Q2.plow" holds while that toggle is on.
+  const pickOf = k => { const m = k.match(/^(Q\d+)\.(.+)$/); return m ? qPickOf(m[1], m[2]) : state[k]; };
   function holds(expr) {
     return expr.trim().split(/\s+/).every(t => {
       let m;
-      if ((m = t.match(/^([\w-]+)(!?=)(.*)$/))) {
-        const hit = m[3].split(',').includes(String(state[m[1]]));
+      if ((m = t.match(/^([\w.-]+)(!?=)(.*)$/))) {
+        const hit = m[3].split(',').includes(String(pickOf(m[1])));
         return m[2] === '=' ? hit : !hit;
       }
-      return t.startsWith('!') ? !state[t.slice(1)] : !!state[t];
+      const k = t.replace(/^!/, ''), v = pickOf(k), on = !!v && !(v === 'off' && k.includes('.'));
+      return t.startsWith('!') ? !on : on;
     });
   }
 
@@ -1184,7 +1188,7 @@
   const ideaKeys = g => $$('.kion[data-on]', g).map(b => b.dataset.on);
   function showIdea(g, k) {
     g.dataset.shown = k;
-    $$(':scope > .kigrid > [data-show]', g).forEach(a => a.classList.toggle('kshown', a.dataset.show === k));
+    $$(':scope > .kigrid > [data-show], :scope > .kqlive > .kqstg > .kigrid > [data-show]', g).forEach(a => a.classList.toggle('kshown', a.dataset.show === k));
     $$('.kishow', g).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.show === k)));
   }
   function syncSwitches() {
@@ -1272,9 +1276,48 @@
   const QREOPEN = { finalized: [['ideate', 'IDEATE'], ['polish', 'POLISH MORE']], closed: [['ideate', 'IDEATE MORE']] };
   const qMk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const qMark = s => qMk('i', `qg q-${s}`);
-  const qOpts = b => $$('.kishow[data-qpick]', b).map(x => x.dataset.qpick);
+  // An ideation question's options: its chips, or its options row (q.row('answer', ...), r1105) short of TODAY.
+  const qOpts = b => [...$$('.kishow[data-qpick]', b).map(x => x.dataset.qpick),
+    ...(b.dataset.qstate === 'ideation' ? $$('.seg[data-qc="answer"] [data-qo]:not([data-qo="today"])', b).map(x => x.dataset.qo) : [])];
   const qChoices = b => $$('.seg[data-qc]:not([data-qc="answer"])', b);
-  const qName = (b, k) => { const x = b.querySelector(`[data-qo="${CSS.escape(k)}"], .kishow[data-qpick="${CSS.escape(k)}"]`); if (!x) return ''; const c = x.cloneNode(true); c.querySelectorAll('b, .kqtag').forEach(e => e.remove()); return c.textContent.trim(); };
+  // The kit's own pickers inside a question (r1105): its finer choices (rows as ch, toggles in ch as on/off, sliders as
+  // val), what LOOKING AT shows (view, never an answer) and each part's Keep / Change / Drop (verd, unjudged absent).
+  const qOn = seg => (seg.querySelector('[aria-pressed="true"]') || seg.querySelector('[data-qo]'))?.dataset.qo;
+  const qRanges = b => $$('.kqrange[data-qr]', b);
+  const qParted = b => $$('.seg[data-qverd]', b).map(x => x.dataset.qverd);
+  const qTools = b => $$('.kqtool[data-qpart]', b).map(x => x.dataset.qpart);
+  function qFinerInit(b) {
+    const ch = Object.fromEntries(qChoices(b).map(seg => [seg.dataset.qc, qOn(seg)]));
+    $$('[data-qtog]', b).forEach(x => { ch[x.dataset.qtog] = x.getAttribute('aria-pressed') === 'true' ? 'on' : 'off'; });
+    return { ch, val: Object.fromEntries(qRanges(b).map(r => [r.dataset.qr, Number(r.querySelector('input').value)])),
+      view: Object.fromEntries($$('.seg[data-qv]', b).map(seg => [seg.dataset.qv, (seg.querySelector('[aria-pressed="true"]') || seg.querySelector('[data-qvo]'))?.dataset.qvo])),
+      verd: {}, shown: 'today' };
+  }
+  const qNum = v => String(Math.round(v * 1e6) / 1e6);
+  // Each finer choice as words, in page order: "len 2 ship lengths", "plow on", "gap 0.3 u (was 0.45)", "R1 drop".
+  function qFiner(b, q, nm = qName) {
+    return $$('.seg[data-qc]:not([data-qc="answer"]), [data-qtog], .kqrange[data-qr], .seg[data-qverd]', b).map(x => {
+      const t = (x.dataset.qtitle || x.dataset.qc || x.dataset.qtog || x.dataset.qr || '').toLowerCase();
+      if (x.dataset.qc) return `${t} ${nm(x, q.ch[x.dataset.qc])}`;
+      if (x.dataset.qtog) return `${t} ${q.ch[x.dataset.qtog]}`;
+      if (x.dataset.qr) {
+        const v = q.val[x.dataset.qr], u = x.dataset.unit ? ` ${x.dataset.unit}` : '', was = Number(x.dataset.today);
+        return `${t} ${qNum(v)}${u}${v === was ? '' : ` (was ${qNum(was)})`}`;
+      }
+      const v = q.verd[x.dataset.qverd];
+      return v ? `${x.dataset.qverd} ${v}` : '';
+    }).filter(Boolean);
+  }
+  // A part on Change holds the whole question (Mark's C1, r1105): POLISH MORE, and BUILD not pressable until none is.
+  const qChange = (b, q) => qParted(b).filter(k => q.verd?.[k] === 'change');
+  // What a question's picks are now, for when= and a page's draw code (Mock.q).
+  function qPickOf(id, k) {
+    const b = qBlock(id), q = qs[id];
+    if (!b || !q) return undefined;
+    if (k === 'answer') return q.state === 'ideation' ? (b.dataset.shown || 'today') : q.state === 'polishing' ? q.ans : q.picked?.[0];
+    return q.ch?.[k] ?? q.val?.[k] ?? q.view?.[k];
+  }
+  const qName = (b, k) => { const x = b.querySelector(`[data-qo="${CSS.escape(k)}"], .kishow[data-qpick="${CSS.escape(k)}"]`); if (!x) return ''; const c = x.cloneNode(true); c.querySelectorAll('b, .kqtag, .qtoday').forEach(e => e.remove()); return c.textContent.trim(); };
   const qTitle = b => b.querySelector('h3')?.lastChild?.textContent?.trim() || '';
   // Not what I meant's and Close question's words live in notes under these keys (never an item's label, so the
   // state message leaves them out of notes and sends them in the question's back or close).
@@ -1287,12 +1330,11 @@
       if (qs[id]) return;
       b.classList.remove('kqback', 'kqclose');
       if (s === 'ideation') {
-        qs[id] = { state: s, picked: [] };
-        const first = b.querySelector(':scope > .kigrid > .kidea');
+        qs[id] = { state: s, picked: [], ...qFinerInit(b) };
+        const first = b.querySelector(':scope > .kigrid > .kidea, :scope > .kqlive > .kqstg > .kigrid > .kidea');
         showIdea(b, b.dataset.shown || (first ? first.dataset.show : 'today'));
       } else if (s === 'polishing') {
-        const on = seg => (seg.querySelector('[aria-pressed="true"]') || seg.querySelector('[data-qo]'))?.dataset.qo;
-        qs[id] = { state: s, ans: on(b.querySelector('.seg[data-qc="answer"]')), ch: Object.fromEntries(qChoices(b).map(seg => [seg.dataset.qc, on(seg)])) };
+        qs[id] = { state: s, ans: qOn(b.querySelector('.seg[data-qc="answer"]')), ...qFinerInit(b) };
       } else {
         qs[id] = { state: s, picked: (b.dataset.qpicked || '').split(' ').filter(Boolean), press: null, touched: false, reopen: false };
         b.classList.remove('kqreopen');
@@ -1336,6 +1378,11 @@
     if (!q) return null;
     if (q.reopen) return q.state === 'finalized' ? 'polish' : 'ideate';
     if (q.state === 'ideation') return q.picked.length || q.inner ? 'answer' : 'ideate';
+    const b = qBlock(id), parts = b ? qParted(b) : [];
+    if (q.state === 'polishing' && parts.length) {
+      if (qChange(b, q).length) return 'polish';
+      return parts.every(k => q.verd[k]) ? ((notes[id] || '').trim() ? 'polish' : 'build') : null;
+    }
     if (q.state === 'polishing') return !q.touched && !Q_UNTOUCHED_BUILD ? null : (notes[id] || '').trim() ? 'polish' : 'build';
     return null;
   }
@@ -1351,6 +1398,11 @@
         x.closest('.kichip').classList.toggle('kqon', on);
         if (tag) { tag.textContent = on ? 'POLISH' : 'drop'; tag.classList.toggle('go', on); }
       });
+      $$('.seg[data-qc="answer"] [data-qo]', b).forEach(x => {
+        x.setAttribute('aria-pressed', String(q.picked.includes(x.dataset.qo)));
+        x.classList.toggle('qshown', x.dataset.qo === (b.dataset.shown || 'today'));
+      });
+      $$('.seg[data-qc]:not([data-qc="answer"])', b).forEach(seg => $$('[data-qo]', seg).forEach(x => x.setAttribute('aria-pressed', String(x.dataset.qo === q.ch[seg.dataset.qc]))));
       const n = b.querySelector('.kqcount');
       if (n) {
         const k = q.picked.length, nb = qMk('b', '', String(k));
@@ -1374,7 +1426,19 @@
         line.replaceChildren(...out);
       }
     }
+    if (q.state === 'ideation' || q.state === 'polishing') qFinerDraw(b, q);
     qRowDraw(id);
+  }
+  function qFinerDraw(b, q) {
+    $$('[data-qtog]', b).forEach(x => x.setAttribute('aria-pressed', String(q.ch[x.dataset.qtog] === 'on')));
+    qRanges(b).forEach(r => {
+      const v = q.val[r.dataset.qr], inp = r.querySelector('input'), out = r.querySelector('output');
+      if (Number(inp.value) !== v) inp.value = String(v);
+      out.textContent = `${qNum(v)}${r.dataset.unit ? ` ${r.dataset.unit}` : ''}`;
+      r.classList.toggle('kqmoved', v !== Number(r.dataset.today));
+    });
+    $$('.seg[data-qv]', b).forEach(seg => $$('[data-qvo]', seg).forEach(x => x.setAttribute('aria-pressed', String(x.dataset.qvo === q.view[seg.dataset.qv]))));
+    $$('.seg[data-qverd]', b).forEach(seg => $$('[data-v]', seg).forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === q.verd[seg.dataset.qverd]))));
   }
   // The inline row, the did line and the words boxes: what is lit, and Not what I meant or Close question when on.
   function qRowDraw(id) {
@@ -1383,17 +1447,25 @@
     if (q.state === 'finalized' || q.state === 'closed') return qReopenDraw(b, q);
     const row = b.querySelector(':scope > .kqrow');
     if (!row) return;
-    const sug = qSug(id), btn = qBtn(id), read = row.querySelector('.read');
+    const sug = qSug(id), btn = qBtn(id), read = row.querySelector('.read'), parts = qParted(b), chg = qChange(b, q);
     $$('[data-qbtn]', row).forEach(x => {
       const k = x.dataset.qbtn, solid = q.press === k, dashed = !q.press && sug === k;
       x.classList.toggle('on', solid); x.classList.toggle('sug', dashed);
       x.setAttribute('aria-pressed', String(solid || dashed));
+      if (k === 'build') { x.disabled = chg.length > 0; x.classList.toggle('qoff', chg.length > 0); }
     });
     const out = [];
+    if (parts.length && !q.back && !q.close) {
+      const drop = parts.filter(k => q.verd[k] === 'drop'), left = drop.length ? ` · ${drop.join(', ')} left out of the build` : '';
+      if (chg.length) out.push(qMk('i', 'say', `${chg.join(', ')} on Change: the whole question goes round again; BUILD waits until no part is${left}`));
+      else if (!parts.every(k => q.verd[k])) out.push(qMk('i', 'say wait', `judge each part: Keep, Change or Drop${left}`));
+      else out.push(qMk('i', 'say', `${drop.length ? 'every other part kept' : 'every part kept'}${left}`));
+    }
     if ((notes[id] || '').trim()) out.push(qMk('span', 'nt', '✎ your note on this question'));
     const prev = b.querySelector(':scope > .kqdid [data-qback]')?.dataset.qback;
     if (q.back) out.push(qMk('i', 'say', `goes back to ${(QW[prev] || 'where it was').toLowerCase()} with CONTINUE`));
     else if (q.close) out.push(qMk('i', 'say', q.sug ? 'closes with CONTINUE, as the thread suggests' : 'closes with CONTINUE'));
+    else if (parts.length) { /* the parts' line above says it */ }
     else if (!btn) out.push(qMk('i', 'say wait', 'nothing lit yet: press one'));
     else if (!q.press) out.push(qMk('i', 'say', 'suggested from your picks'));
     read.replaceChildren(...out);
@@ -1426,9 +1498,9 @@
   // a dashed suggestion is still left.
   const qLeft = b => { const q = qs[b.dataset.q]; return !!q && !q.press && !q.back && !q.close; };
   function qFoldSays(b, q) {
-    const nm = (h, k) => { const x = h.querySelector(`[data-qo="${CSS.escape(k)}"], .kishow[data-qpick="${CSS.escape(k)}"]`); if (!x) return ''; const c = x.cloneNode(true); c.querySelectorAll('b, .kqtag, .ilabel').forEach(e => e.remove()); return c.textContent.trim(); };
-    if (q.state === 'ideation') return q.picked.length ? q.picked.map(k => `${k} ${nm(b, k)}`).join(' · ') : 'more ideas · nothing picked';
-    return [`${q.ans} ${nm(b, q.ans)}`, ...qChoices(b).map(seg => `${(seg.dataset.qtitle || seg.dataset.qc).toLowerCase()} ${nm(seg, q.ch[seg.dataset.qc])}`)].join(' · ');
+    const nm = (h, k) => { const x = h.querySelector(`[data-qo="${CSS.escape(k)}"], .kishow[data-qpick="${CSS.escape(k)}"]`); if (!x) return ''; const c = x.cloneNode(true); c.querySelectorAll('b, .kqtag, .ilabel, .qtoday').forEach(e => e.remove()); return c.textContent.trim(); };
+    if (q.state === 'ideation') return [q.picked.length ? q.picked.map(k => `${k} ${nm(b, k)}`).join(' · ') : 'more ideas · nothing picked', ...qFiner(b, q, nm)].join(' · ');
+    return [`${q.ans} ${nm(b, q.ans)}`, ...qFiner(b, q, nm)].join(' · ');
   }
   function qFoldDraw(b, q) {
     const id = b.dataset.q, on = qFolded(id), fl = b.querySelector(':scope > .kqrow [data-qrefold]');
@@ -1507,16 +1579,25 @@
     if (!btn) return '';
     const word = qBtnWord(q.state, btn);
     if (q.reopen) return `reopen ${word}`;
-    if (q.state === 'ideation') return q.picked.length ? `${word} ${q.picked.join(', ')}` : word;
+    if (q.state === 'ideation') return [q.picked.length ? `${word} ${q.picked.join(', ')}` : word, ...(btn === 'answer' ? qFiner(b, q) : [])].join('; ');
     if (btn === 'ideate') return word;
-    return [`${word} ${q.ans}`, ...qChoices(b).map(seg => `${(seg.dataset.qtitle || seg.dataset.qc).toLowerCase()} ${qName(seg, q.ch[seg.dataset.qc])}`)].join('; ');
+    return [`${word} ${q.ans}`, ...qFiner(b, q)].join('; ');
   }
   const qLines = () => qLive().map(b => `${b.dataset.q} ${qTitle(b)}: ${qSay(b.dataset.q) || 'not answered yet'}`);
   function qState() {
     return qBlocks().map(b => {
       const id = b.dataset.q, q = qs[id] || {}, btn = qBtn(id);
-      const out = { id, state: b.dataset.qstate, picked: q.state === 'polishing' ? [q.ans] : [...(q.picked || [])], choices: q.state === 'polishing' ? { ...q.ch } : {},
+      const out = { id, state: b.dataset.qstate, picked: q.state === 'polishing' ? [q.ans] : [...(q.picked || [])], choices: { ...(q.ch || {}) },
         btn, touched: !!q.touched };
+      // r1105: each only where the block has that kind of picker, so a page without them sends what it did.
+      if (q.val && qRanges(b).length) out.values = { ...q.val };
+      if (q.view && b.querySelector('.seg[data-qv]')) out.view = { ...q.view };
+      const tools = qTools(b);
+      if (tools.length) {
+        out.parts = {}; out.said = {};
+        tools.forEach(n => { const pt = hostParts[n]; if (!pt) return; out.parts[n] = pt.get(); out.said[n] = pt.said ? pt.said() || '' : ''; });
+      }
+      if (q.verd && qParted(b).length) out.verdicts = { ...q.verd };
       if (btn) out.lit = q.press ? 'pressed' : 'suggested';
       if (q.back) out.back = { text: qWords(id, 'back') };
       if (q.close) out.close = { text: qWords(id, 'close'), ...(q.sug ? { suggested: true } : {}) };
@@ -1528,12 +1609,20 @@
   // The round's last press: every open question on BUILD (or closed), so it says CONTINUE TO BUILD (Mark's W3).
   const qToBuild = () => { const o = qLive().map(b => b.dataset.q); return o.length > 0 && o.some(id => qBtn(id) === 'build') && o.every(id => qBtn(id) === 'build' || qs[id].close); };
   function qChanged(id, touch = true) {
-    const q = qs[id];
+    const q = qs[id], b0 = qBlock(id);
     if (q && touch && !q.touched) q.touched = true;
+    if (q && q.press === 'build' && b0 && qChange(b0, q).length) q.press = null;
     qArmed = false;
     qDraw(id); qBarDraw();
+    if (q) qFollow(id);
     const b = qBlock(id); if (b && b.dataset.item) lastItem = b.dataset.item;
     if (HOSTED) tellShell(); else { const pre = document.querySelector('.picks pre'); if (pre) pre.textContent = picksText(); }
+  }
+  // A stage that reads a question's picks (when="Q1.answer=R2", Mock.q) follows each change to it.
+  function qFollow(id) {
+    $$('[data-when]').forEach(el => el.classList.toggle('k-on', holds(el.dataset.when)));
+    listeners.forEach(fn => fn(state, id));
+    layout();
   }
   // A pick on anything else inside an open question (a choice row, a toggle, a verdict, a stage action, a part such as
   // a mixer, a cost chart or a number panel) answers it as much as a pick on its own options (r1112, research r1096:
@@ -1552,7 +1641,8 @@
   function qParts() {
     Object.entries(hostParts).forEach(([n, pt]) => {
       const s = qPartSnap(pt);
-      if (!qPartsQuiet && qLastIn && n in qPartSeen && s !== qPartSeen[n]) qInner(qLastIn);
+      const own = document.querySelector(`.kqtool[data-qpart="${CSS.escape(n)}"]`)?.closest('.kqb[data-q]')?.dataset.q;
+      if (!qPartsQuiet && (own || qLastIn) && n in qPartSeen && s !== qPartSeen[n]) qInner(own || qLastIn);
       qPartSeen[n] = s;
     });
   }
@@ -1565,10 +1655,29 @@
     qChanged(id); fit();
   }
   function qOption(b, x) {
-    const q = qs[b.dataset.q], c = x.closest('.seg[data-qc]').dataset.qc;
-    if (!q || q.state !== 'polishing') return;
-    if (c === 'answer') q.ans = x.dataset.qo; else q.ch[c] = x.dataset.qo;
+    const q = qs[b.dataset.q], c = x.closest('.seg[data-qc]').dataset.qc, k = x.dataset.qo;
+    if (!q || !(q.state === 'polishing' || q.state === 'ideation')) return;
+    if (q.state === 'polishing' && c === 'answer') q.ans = k;
+    else if (c !== 'answer') { q.ch[c] = k; if (q.state === 'ideation') q.inner = true; }
+    // The options row (r1105): a press shows that option on the stage and picks or unpicks it; TODAY only shows.
+    else {
+      if (k !== 'today') q.picked = q.picked.includes(k) ? q.picked.filter(v => v !== k) : qOpts(b).filter(v => v === k || q.picked.includes(v));
+      b.dataset.shown = k;
+    }
     qChanged(b.dataset.q); fit();
+  }
+  // A toggle, a slider, a part's Keep / Change / Drop: the answer's own (they touch it, ideation lights ANSWER); a
+  // LOOKING AT setter changes only what is shown and touches nothing (coordinator r1077, q222).
+  function qFinerPress(b, x) {
+    const id = b.dataset.q, q = qs[id];
+    if (!q || !(q.state === 'polishing' || q.state === 'ideation')) return false;
+    if (x.matches('[data-qtog]')) q.ch[x.dataset.qtog] = q.ch[x.dataset.qtog] === 'on' ? 'off' : 'on';
+    else if (x.matches('.seg[data-qverd] [data-v]')) { const k = x.closest('.seg').dataset.qverd; if (q.verd[k] === x.dataset.v) delete q.verd[k]; else q.verd[k] = x.dataset.v; }
+    else if (x.matches('.seg[data-qv] [data-qvo]')) { q.view[x.closest('.seg').dataset.qv] = x.dataset.qvo; qChanged(id, false); return true; }
+    else return false;
+    if (q.state === 'ideation') q.inner = true;
+    qChanged(id); fit();
+    return true;
   }
   // A button pressed goes solid; pressed again it lets go, back to what the page suggests.
   function qPress(b, x) {
@@ -1731,6 +1840,7 @@
       const b = x.closest('.kqb[data-q]');
       if (x.matches('.kishow') && b && b.dataset.qstate === 'ideation') return qChip(b, x);
       if (x.matches('[data-qo]') && b) return qOption(b, x);
+      if (b && qFinerPress(b, x)) return;
       if (x.matches('[data-qbtn]')) { const rb = b || qBlock(x.closest('[data-qrow]')?.dataset.qrow || ''); if (rb) return qPress(rb, x); }
       if (x.matches('[data-qclose]') && b) return qToggle(b, 'close');
       if (x.matches('[data-qrefold]') && b) { qs[b.dataset.q].peek = false; return qFoldNow(b, false); }
@@ -1741,6 +1851,12 @@
       if (qBar && qBar.contains(x)) return qBarPress(x);
     }, on);
     document.addEventListener('input', e => {
+      const r = e.target.closest?.('.kqrange[data-qr]'), rb = r && r.closest('.kqb[data-q]'), rq = rb && qs[rb.dataset.q];
+      if (rq && rq.val) {
+        rq.val[r.dataset.qr] = Number(e.target.value);
+        if (rq.state === 'ideation') rq.inner = true;
+        return qChanged(rb.dataset.q);
+      }
       const k = e.target.dataset && e.target.dataset.note;
       if (!k) return;
       const [id, w] = k.split(':');
@@ -1771,7 +1887,22 @@
       if (q.state === 'polishing') {
         const p = Array.isArray(r.picked) ? r.picked[0] : null;
         if (p && b.querySelector(`.seg[data-qc="answer"] [data-qo="${CSS.escape(p)}"]`)) q.ans = p;
-        Object.entries(r.choices || {}).forEach(([c, v]) => { if (c in q.ch && b.querySelector(`.seg[data-qc="${CSS.escape(c)}"] [data-qo="${CSS.escape(String(v))}"]`)) q.ch[c] = String(v); });
+      }
+      if (q.state === 'polishing' || q.state === 'ideation') {
+        const e = CSS.escape, has = (sel, v) => !!b.querySelector(sel.replace('@', e(String(v))));
+        Object.entries(r.choices || {}).forEach(([c, v]) => {
+          if (!(c in q.ch)) return;
+          if (b.querySelector(`[data-qtog="${e(c)}"]`) ? v === 'on' || v === 'off' : has(`.seg[data-qc="${e(c)}"] [data-qo="@"]`, v)) q.ch[c] = String(v);
+        });
+        Object.entries(r.values || {}).forEach(([c, v]) => {
+          const inp = b.querySelector(`.kqrange[data-qr="${e(c)}"] input`);
+          if (inp && typeof v === 'number' && v >= Number(inp.min) && v <= Number(inp.max)) q.val[c] = v;
+        });
+        Object.entries(r.view || {}).forEach(([c, v]) => { if (has(`.seg[data-qv="${e(c)}"] [data-qvo="@"]`, v)) q.view[c] = String(v); });
+        if (r.verdicts && typeof r.verdicts === 'object') {
+          q.verd = {};
+          Object.entries(r.verdicts).forEach(([k, v]) => { if (['keep', 'change', 'drop'].includes(v) && b.querySelector(`.seg[data-qverd="${e(k)}"]`)) q.verd[k] = v; });
+        }
       }
       if (q.state === 'finalized' || q.state === 'closed') {
         if ('reopen' in r || 'btn' in r) q.reopen = r.reopen === true;
@@ -1963,6 +2094,8 @@
     // A component whose changes are not picks (a size lineup, a cost chart) hands them to the board so a
     // draft and a sent round carry them: get() a JSON-able value, set(value) puts it back, said() the
     // words for the summary ('' while nothing changed). Counted as one item under label.
+    // A question's picks now (r1105): {answer (in ideation the option on show), picked, choices, values, view, verdicts}.
+    q(id) { const q = qs[id], b = qBlock(id); return q && b ? { answer: qPickOf(id, 'answer'), picked: q.state === 'polishing' ? [q.ans] : [...(q.picked || [])], choices: { ...(q.ch || {}) }, values: { ...(q.val || {}) }, view: { ...(q.view || {}) }, verdicts: { ...(q.verd || {}) } } : null; },
     hostPart(name, part) { hostParts[name] = part; qPartSeen[name] = qPartSnap(part); return this; },
     // A keep-out for this render only (call it from Mock.on): [x0, y0, x1, y1] in stage pixels.
     keep(box, name, stage) { keepsNow.push({ box, name: name || `keep-out ${box.join(',')}`, st: stage }); return this; },

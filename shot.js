@@ -95,6 +95,7 @@ async function questionErrors(f, p) {
   if (!ids.length) return errs;
   const last = t => p.evaluate(x => window.got.filter(m => m.type === x).pop(), t);
   errs.push(...await innerPickErrors(f, p, last));
+  errs.push(...await componentErrors(f, p, last));
   const idea = ids.find(([, s]) => s === 'ideation');
   if (idea) {
     const [q] = idea, sel = `.kqb[data-q="${q}"]`;
@@ -299,6 +300,86 @@ async function innerPickErrors(f, p, last) {
     const now = await lit(part);
     if (now !== 'build' || was === now) errs.push(`a part changed inside ${part} did not light BUILD dashed (${was || 'none'} → ${now || 'none'})`);
     await shell(part, 'build', 'a part');
+  }
+  return errs;
+}
+
+// The kit's own pickers inside a question (README: Questions, r1105): an ideation options row picks what it shows
+// (TODAY only shows) and lights ANSWER; LOOKING AT changes what is shown (its when= layer follows) and never touches
+// the question; a toggle and a slider touch it and ride in its state (choices on/off, values); a polishing part on
+// Change lights POLISH MORE and greys BUILD, every part judged with none on Change lights BUILD, and a Drop says it is
+// left out; a tool's change touches its own question and rides as that question's parts and said; each says SHOWN AS.
+async function componentErrors(f, p, last) {
+  const errs = [];
+  const mine = async q => ((await last('state'))?.questions || []).find(x => x.id === q);
+  const lit = q => f.evaluate(x => [...document.querySelectorAll(`.kqb[data-q="${x}"] > .kqrow [data-qbtn]`)].filter(b => b.classList.contains('sug') || b.classList.contains('on')).map(b => b.dataset.qbtn).join(' '), q);
+  const q = sel => f.evaluate(s => document.querySelector(s)?.closest('.kqb[data-q]')?.dataset.q || null, sel);
+  const row = await q('.kqb[data-qstate="ideation"] .seg[data-qc="answer"]');
+  if (row) {
+    const sel = `.kqb[data-q="${row}"]`;
+    if (!(await f.$(`${sel} > .kqshown`))) errs.push(`${row} holds the kit's pickers but has no SHOWN AS line`);
+    const view = await f.evaluate(s => { const x = document.querySelector(`${s} .seg[data-qv] [data-qvo][aria-pressed="false"]`); if (!x) return null; x.setAttribute('data-shot-view', ''); return [x.closest('.seg').dataset.qv, x.dataset.qvo]; }, sel);
+    if (view) {
+      const was = await lit(row);
+      await f.click('[data-shot-view]'); await f.waitForTimeout(150);
+      const got = await f.evaluate(([s, k, v]) => ({ on: document.querySelector('[data-shot-view]').getAttribute('aria-pressed'),
+        layer: [...document.querySelectorAll(`${s} [data-when="${s.match(/"(Q\d+)"/)[1]}.${k}=${v}"]`)].every(e => e.classList.contains('k-on')) }), [sel, ...view]);
+      if (got.on !== 'true' || !got.layer) errs.push(`LOOKING AT ${view.join('=')} on ${row} did not light or show its layer (${JSON.stringify(got)})`);
+      if (await lit(row) !== was) errs.push(`a LOOKING AT press on ${row} changed its button: it is never his answer`);
+      if (p) { const m = await mine(row); if (!m || m.touched || m.view?.[view[0]] !== view[1]) errs.push(`${row}'s LOOKING AT did not reach the shell as its view, untouched (${JSON.stringify(m)})`); }
+    }
+    await f.click(`${sel} .seg[data-qc="answer"] [data-qo="today"]`); await f.waitForTimeout(100);
+    if (await f.evaluate(s => document.querySelector(`${s} .seg[data-qc="answer"] [data-qo="today"]`).getAttribute('aria-pressed') === 'true', sel)) errs.push(`${row}'s TODAY can be picked`);
+    const opt = await f.evaluate(s => document.querySelector(`${s} .seg[data-qc="answer"] [data-qo]:not([data-qo="today"])`).dataset.qo, sel);
+    await f.click(`${sel} .seg[data-qc="answer"] [data-qo="${opt}"]`); await f.waitForTimeout(150);
+    const got = await f.evaluate(([s, o]) => ({ on: document.querySelector(`${s} [data-qo="${o}"]`).getAttribute('aria-pressed'), shown: document.querySelector(s).dataset.shown }), [sel, opt]);
+    if (got.on !== 'true' || got.shown !== opt || await lit(row) !== 'answer') errs.push(`${row}'s option ${opt} pressed did not pick it, show it and light ANSWER (${JSON.stringify(got)} ${await lit(row)})`);
+    if (p) { const m = await mine(row); if (!m || !m.picked.includes(opt) || m.btn !== 'answer' || !m.touched) errs.push(`${row}'s options row did not reach the shell (${JSON.stringify(m)})`); }
+  }
+  const tq = await q('.kqb [data-qtog]');
+  if (tq) {
+    const t = `.kqb[data-q="${tq}"] [data-qtog]`, k = await f.evaluate(x => document.querySelector(x).dataset.qtog, t);
+    const was = await f.evaluate(x => document.querySelector(x).getAttribute('aria-pressed'), t);
+    await f.click(t); await f.waitForTimeout(150);
+    const now = await f.evaluate(x => document.querySelector(x).getAttribute('aria-pressed'), t);
+    if (now === was) errs.push(`${tq}'s toggle ${k} did not switch`);
+    if (p) { const m = await mine(tq); if (!m || !m.touched || m.choices[k] !== (now === 'true' ? 'on' : 'off')) errs.push(`${tq}'s toggle did not reach the shell as ${k} on/off (${JSON.stringify(m)})`); }
+  }
+  const rq = await q('.kqb .kqrange[data-qr]');
+  if (rq) {
+    const r = `.kqb[data-q="${rq}"] .kqrange[data-qr]`;
+    const got = await f.evaluate(x => {
+      const box = document.querySelector(x), inp = box.querySelector('input'), v = Number(inp.max);
+      inp.value = String(v); inp.dispatchEvent(new Event('input', { bubbles: true }));
+      return { k: box.dataset.qr, v, out: box.querySelector('output').textContent };
+    }, r);
+    await f.waitForTimeout(150);
+    if (!got.out.startsWith(String(got.v))) errs.push(`${rq}'s slider ${got.k} did not say its value (${got.out})`);
+    if (p) { const m = await mine(rq); if (!m || !m.touched || m.values?.[got.k] !== got.v) errs.push(`${rq}'s slider did not reach the shell as values.${got.k} = ${got.v} (${JSON.stringify(m)})`); }
+  }
+  const pq = await q('.kqb[data-qstate="polishing"] .seg[data-qverd]');
+  if (pq) {
+    const sel = `.kqb[data-q="${pq}"]`, ids = await f.evaluate(s => [...document.querySelectorAll(`${s} .seg[data-qverd]`)].map(x => x.dataset.qverd), sel);
+    const v = (id, w) => f.click(`${sel} .seg[data-qverd="${id}"] [data-v="${w}"]`).then(() => f.waitForTimeout(100));
+    const read = () => f.evaluate(s => document.querySelector(`${s} > .kqrow .read`).textContent, sel);
+    const build = () => f.evaluate(s => document.querySelector(`${s} > .kqrow [data-qbtn="build"]`).disabled, sel);
+    if (!/judge each part/.test(await read())) errs.push(`${pq} with no part judged does not ask to judge each part (${await read()})`);
+    await v(ids[0], 'change');
+    if (await lit(pq) !== 'polish' || !(await build()) || !/on Change/.test(await read())) errs.push(`${pq} with ${ids[0]} on Change did not light POLISH MORE and grey BUILD (${await lit(pq)} ${await read()})`);
+    if (p) { const m = await mine(pq); if (!m || m.verdicts?.[ids[0]] !== 'change' || m.btn !== 'polish') errs.push(`${pq}'s Change did not reach the shell (${JSON.stringify(m)})`); }
+    for (const id of ids) await v(id, 'keep');
+    await v(ids[ids.length - 1], 'drop');
+    if (await lit(pq) !== 'build' || await build() || !/left out of the build/.test(await read())) errs.push(`${pq} with every part judged and none on Change did not light BUILD and say the Drop (${await lit(pq)} ${await read()})`);
+    if (p) { const m = await mine(pq); if (!m || m.verdicts?.[ids[ids.length - 1]] !== 'drop' || m.btn !== 'build') errs.push(`${pq}'s verdicts did not reach the shell (${JSON.stringify(m)})`); }
+  }
+  const oq = await q('.kqb .kqtool[data-qpart] .costchart');
+  if (oq) {
+    const name = await f.evaluate(x => document.querySelector(`.kqb[data-q="${x}"] .kqtool`).dataset.qpart, oq);
+    const was = await lit(oq);
+    const step = await f.evaluateHandle(x => [...document.querySelectorAll(`.kqb[data-q="${x}"] .kqtool .cstep`)].find(g => g.textContent.trim() === '+'), oq);
+    if (step.asElement()) { await step.asElement().click(); await f.waitForTimeout(200); }
+    if (await lit(oq) === was) errs.push(`a change on ${oq}'s tool did not touch it (${was || 'none'})`);
+    if (p) { const m = await mine(oq); if (!m || !m.touched || !m.parts || !(name in m.parts) || typeof m.said?.[name] !== 'string') errs.push(`${oq}'s tool did not reach the shell as its parts and said (${JSON.stringify(m)})`); }
   }
   return errs;
 }
