@@ -932,7 +932,8 @@
     let picked = 0, total = 0;
     const line = [];
     labelled().forEach(it => {
-      const l = it.dataset.item, ps = pickersOf(it), says = ps.map(p => say(p.key)).filter(Boolean);
+      // A question and the items in it say their picks in its own line (qSay); a note on either still says so.
+      const l = it.dataset.item, ps = it.closest('.kqb[data-q]') ? [] : pickersOf(it), says = ps.map(p => say(p.key)).filter(Boolean);
       if (ps.length) { total++; if (says.length) picked++; line.push(`${l} ${says.length ? says.join(', ') : 'not picked yet'}`); }
       else if ((notes[l] || '').trim()) line.push(`${l} note`);
     });
@@ -1345,6 +1346,25 @@
       return v ? `${x.dataset.qverd} ${v}` : '';
     }).filter(Boolean);
   }
+  // The page's own pickers inside a question (r1131): a choice row or toggle placed with p.into(q), an item's verdict,
+  // the keys a stage action in it sets. They travel as the question's said lines, keyed by the picker's key, so the
+  // board files them under the question; Follow-up 2's e2e send carried Q3's TURN only as "beside the questions".
+  const qOwn = (b, x) => x.closest('.kqb[data-q]') === b;
+  function qPicks(b) {
+    const keys = [], names = {};
+    $$('.seg[data-pick], .tog[data-pick]', b).forEach(x => {
+      if (!qOwn(b, x) || keys.includes(x.dataset.pick)) return;
+      keys.push(x.dataset.pick);
+      // an item's verdict speaks as the item ("V1 Keep"), its key being the label in lower case
+      if (x.dataset.verdict !== undefined) names[x.dataset.pick] = x.closest('[data-item]')?.dataset.item || x.dataset.pick;
+    });
+    const all = new Set(pickers().map(p => p.key));
+    $$('[data-set]', b).forEach(x => qOwn(b, x) && x.dataset.set.trim().split(/\s+/).forEach(kv => {
+      const k = kv.split('=')[0];
+      if (k && !all.has(k) && !keys.includes(k)) keys.push(k);
+    }));
+    return keys.map(k => [names[k] || k, say(k)]).filter(([, w]) => w);
+  }
   // A part on Change holds the whole question (Mark's C1, r1105): POLISH MORE, and BUILD not pressable until none is.
   const qChange = (b, q) => qParted(b).filter(k => q.verd?.[k] === 'change');
   // What a question's picks are now, for when= and a page's draw code (Mock.q).
@@ -1621,7 +1641,7 @@
     if (!btn) return '';
     const word = qBtnWord(q.state, btn);
     if (q.reopen) return `reopen ${word}`;
-    const tools = qTools(b).map(n => hostParts[n]?.said?.() || '').filter(Boolean);
+    const tools = [...qPicks(b).map(([k, w]) => `${k} ${w}`), ...qTools(b).map(n => hostParts[n]?.said?.() || '').filter(Boolean)];
     if (q.state === 'ideation') return [q.picked.length ? `${word} ${q.picked.join(', ')}` : word, ...(btn === 'answer' ? qFiner(b, q) : []), ...tools].join('; ');
     if (btn === 'ideate') return word;
     return [`${word} ${q.ans}`, ...qFiner(b, q), ...tools].join('; ');
@@ -1640,6 +1660,8 @@
         out.parts = {}; out.said = {};
         tools.forEach(n => { const pt = hostParts[n]; if (!pt) return; out.parts[n] = pt.get(); out.said[n] = pt.said ? pt.said() || '' : ''; });
       }
+      const picks = qPicks(b);
+      if (picks.length) out.said = { ...Object.fromEntries(picks), ...(out.said || {}) };
       if (q.verd && qParted(b).length) out.verdicts = { ...q.verd };
       // The labels of items inside the block (an item(), a note, a cost chart with item=), so the board files his notes
       // on them under this question; its own options (idea tiles) it knows already, so a page without such items sends as before.
