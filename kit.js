@@ -612,6 +612,42 @@
     keymap.__escStills = () => { if (lb && lb.classList.contains('on')) { lb.classList.remove('on'); return true; } return false; };
   }
 
+  // A polishing preview's tools (r1105 D1): THIS ROUND, AGAINST TODAY, CLOSE-UPS and MORE ANGLES, one at a time in the
+  // preview's place. A tab is a way of looking, never a pick: it touches no question and travels nowhere.
+  function wirePrevTools() {
+    document.addEventListener('click', e => {
+      const x = e.target.closest?.('.kqtools [data-qtool]');
+      if (!x) return;
+      const box = x.closest('.kqprev');
+      $$(':scope > .kqtools [data-qtool]', box).forEach(b => b.setAttribute('aria-pressed', String(b === x)));
+      $$(':scope > .kqtp', box).forEach(p => { p.hidden = p.dataset.qtp !== x.dataset.qtool; });
+      fit();
+    }, on);
+  }
+  // A film preview (r1105 D1) still starts looping and muted, and gets play / pause and a scrub line under it. A script
+  // run again builds the line afresh, since the old one's listeners went with the old run.
+  function wireFilms() {
+    $$('.kqprev video').forEach(v => {
+      const old = v.nextElementSibling;
+      const bar = document.createElement('div'), btn = document.createElement('button'), r = document.createElement('input'),
+        at = document.createElement('span');
+      bar.className = 'kqfilm'; btn.type = 'button'; r.type = 'range'; r.min = '0'; r.max = '1000'; r.value = '0';
+      r.setAttribute('aria-label', 'Scrub the film');
+      bar.append(btn, r, at);
+      if (old && old.classList.contains('kqfilm')) old.replaceWith(bar); else v.after(bar);
+      const sec = s => `${(Number.isFinite(s) ? s : 0).toFixed(1)} s`;
+      const draw = () => {
+        btn.textContent = v.paused ? '▶ PLAY' : '❚❚ PAUSE'; btn.setAttribute('aria-pressed', String(!v.paused));
+        if (v.duration && document.activeElement !== r) r.value = String(Math.round(v.currentTime / v.duration * 1000));
+        at.textContent = `${sec(v.currentTime)} / ${sec(v.duration)}`;
+      };
+      btn.addEventListener('click', () => { if (v.paused) v.play().catch(() => {}); else v.pause(); }, on);
+      r.addEventListener('input', () => { v.pause(); if (v.duration) v.currentTime = r.value / 1000 * v.duration; draw(); }, on);
+      ['play', 'pause', 'timeupdate', 'loadedmetadata', 'seeked'].forEach(k => v.addEventListener(k, draw, on));
+      draw();
+    });
+  }
+
   // pagekit's figure() of a clip leaves .kvid[data-video] for its <video>, and sound() a button[data-sound] that plays
   // its clip and stops it on a second press. A script run again finds them filled and leaves them.
   function wireClips() {
@@ -1130,7 +1166,7 @@
     }, on);
     wireItems(); wireFlips(); wireGeneral(); wireIdeas(); wireSwitches(); wireQuestions();
     if (HOSTED) wireHost();
-    wireStagebars(); wirePhone(); wireCompare(); wireStills(); wireInsets(); wireClips();
+    wireStagebars(); wirePhone(); wireCompare(); wireStills(); wireInsets(); wireClips(); wirePrevTools(); wireFilms();
     addEventListener('resize', fit, on); fit();
     $$('.stage > img.hudl').forEach(i => { if (!i.complete) i.addEventListener('load', layout, on); });
     if (document.fonts) document.fonts.ready.then(() => { if (!run.signal.aborted) layout(); });
@@ -1423,6 +1459,8 @@
       if (line) {
         const out = ['Showing ', qMk('b', '', q.ans), ` ${qName(b, q.ans)}`];
         qChoices(b).forEach(seg => out.push(` · ${(seg.dataset.qtitle || seg.dataset.qc).toLowerCase()} `, qMk('b', '', qName(seg, q.ch[seg.dataset.qc]))));
+        // A toggle beside the preview says its state too (Mark's E1 capture: `· fill bar on`).
+        $$('[data-qtog]', b).forEach(x => out.push(` · ${(x.dataset.qtitle || x.dataset.qtog).toLowerCase()} `, qMk('b', '', q.ch[x.dataset.qtog] === 'on' ? 'on' : 'off')));
         line.replaceChildren(...out);
       }
     }

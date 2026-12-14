@@ -96,6 +96,7 @@ async function questionErrors(f, p) {
   const last = t => p.evaluate(x => window.got.filter(m => m.type === x).pop(), t);
   errs.push(...await innerPickErrors(f, p, last));
   errs.push(...await componentErrors(f, p, last));
+  errs.push(...await previewToolErrors(f, p, last));
   const idea = ids.find(([, s]) => s === 'ideation');
   if (idea) {
     const [q] = idea, sel = `.kqb[data-q="${q}"]`;
@@ -180,8 +181,8 @@ async function questionErrors(f, p) {
     await f.click(`${sel} > .kqrow [data-qclose]`); await f.waitForTimeout(150);
     if (!(await look()).fold) errs.push(`Close question on ${sugq} after Keep open did not fold it again`);
   }
-  const stamps = await f.evaluate(() => [...document.querySelectorAll('.kqprev')].map(x => [x.dataset.qkind || '', x.querySelector('.kqstamp')?.textContent || '']));
-  stamps.forEach(([k, t]) => { if (!!k !== !!t || (k && !/^✓ [A-Z ]+$/.test(t))) errs.push(`a preview's stamp does not follow its capture record (${k}: ${t})`); });
+  const stamps = await f.evaluate(() => [...document.querySelectorAll('.kqprev')].map(x => [x.dataset.qkind || '', x.querySelector('.kqstamp')?.textContent || '', 'qlive' in x.dataset]));
+  stamps.forEach(([k, t, live]) => { if (!!k !== !!t || (k && !(live ? /^LIVE\s*OVER A [A-Z ]+$/ : /^✓ [A-Z ]+$/).test(t))) errs.push(`a preview's stamp does not follow its capture record (${k}: ${t})`); });
   if (!p) {
     const bar = await f.evaluate(() => ({ bar: !!document.querySelector('.kqbar'), sum: document.querySelector('.kqbar .sum')?.textContent || '' }));
     if (!bar.bar) errs.push('a page of questions without its bar standalone');
@@ -384,6 +385,82 @@ async function componentErrors(f, p, last) {
   return errs;
 }
 
+// A polishing preview's tools and the other r1105 preview kinds (README: Questions): each tab of the strip shows its
+// pane alone and is never a pick (the question's button and touched stay as they were); AGAINST TODAY is the compare
+// line, CLOSE-UPS draws its insets, MORE ANGLES each still with its stamp; a film has play / pause and a scrub line
+// that work; a live preview is stamped LIVE · OVER A <kind> and its markup follows the question's picks; a pitch-card
+// option shows its card when its chip is pressed.
+async function previewToolErrors(f, p, last) {
+  const errs = [];
+  const mine = async q => ((await last('state'))?.questions || []).find(x => x.id === q);
+  const lit = q => f.evaluate(x => [...document.querySelectorAll(`.kqb[data-q="${x}"] > .kqrow [data-qbtn]`)].filter(b => b.classList.contains('sug') || b.classList.contains('on')).map(b => b.dataset.qbtn).join(' '), q);
+  const tq = await f.evaluate(() => {
+    const x = document.querySelector('.kqprev.kqtooled');
+    if (!x) return null;
+    const b = x.closest('.kqb[data-q]');
+    // Light what this preview is made for, so it is the one on show.
+    (x.dataset.qwhen || '').split(' ').filter(Boolean).map(c => c.split('=')).forEach(([k, v]) => b.querySelector(`.seg[data-qc="${k}"] [data-qo="${v}"]`)?.click());
+    return b.dataset.q;
+  });
+  if (tq) {
+    await f.waitForTimeout(150);
+    const sel = `.kqb[data-q="${tq}"] .kqprev.kqtooled`;
+    if (!(await f.evaluate(s => document.querySelector(s).classList.contains('kshown'), sel))) errs.push(`${tq}'s preview with tools is not on show once its picks are lit`);
+    const was = [await lit(tq), p ? (await mine(tq))?.touched : null];
+    const tabs = await f.evaluate(s => [...document.querySelectorAll(`${s} > .kqtools [data-qtool]`)].map(b => b.dataset.qtool), sel);
+    for (const t of [...tabs.slice(1), 'round']) {
+      await f.click(`${sel} > .kqtools [data-qtool="${t}"]`); await f.waitForTimeout(250);
+      const got = await f.evaluate(([s, k]) => ({ pressed: [...document.querySelectorAll(`${s} > .kqtools [aria-pressed="true"]`)].map(b => b.dataset.qtool),
+        shown: [...document.querySelectorAll(`${s} > .kqtp`)].filter(x => x.getClientRects().length).map(x => x.dataset.qtp),
+        cmp: !!document.querySelector(`${s} > .kqtp[data-qtp="today"] .compare .cbox input`),
+        zoom: [...document.querySelectorAll(`${s} .kqcloses canvas.zoom`)].length,
+        stills: [...document.querySelectorAll(`${s} .kqangles figure`)].map(x => x.querySelector('.kqst')?.textContent || '') }), [sel, t]);
+      if (got.pressed.join() !== t || got.shown.join() !== t) errs.push(`${tq}'s ${t} tab did not show its pane alone (${JSON.stringify(got)})`);
+      if (t === 'today' && !got.cmp) errs.push(`${tq}'s AGAINST TODAY has no compare line`);
+      if (t === 'close' && got.zoom < 1) errs.push(`${tq}'s CLOSE-UPS drew no inset`);
+      if (t === 'more' && (!got.stills.length || got.stills.some(s => !/^✓ [A-Z ]+$/.test(s)))) errs.push(`${tq}'s MORE ANGLES stills lack their stamps (${got.stills})`);
+    }
+    const now = [await lit(tq), p ? (await mine(tq))?.touched : null];
+    if (now.join() !== was.join()) errs.push(`a tab of ${tq}'s preview tools changed the question (${was} → ${now}): it is never a pick`);
+  }
+  const film = await f.evaluate(async () => {
+    const v = document.querySelector('.kqprev video'), bar = v && v.nextElementSibling;
+    if (!v) return null;
+    if (!bar || !bar.classList.contains('kqfilm')) return { bar: false };
+    const btn = bar.querySelector('button'), r = bar.querySelector('input');
+    v.pause(); await new Promise(res => setTimeout(res, 50));
+    const paused = btn.textContent;
+    btn.click(); await new Promise(res => setTimeout(res, 300));
+    const playing = !v.paused && btn.textContent;
+    btn.click(); await new Promise(res => setTimeout(res, 50));
+    r.value = '500'; r.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(res => setTimeout(res, 300));
+    return { bar: true, paused, playing, stopped: v.paused, at: v.duration ? Math.round(v.currentTime / v.duration * 10) : -1 };
+  });
+  if (film && (!film.bar || !/PLAY/.test(film.paused) || !/PAUSE/.test(film.playing || '') || !film.stopped || film.at !== 5)) errs.push(`a film preview's play / pause / scrub line does not work (${JSON.stringify(film)})`);
+  const lq = await f.evaluate(() => document.querySelector('.kqprev[data-qlive]')?.closest('.kqb[data-q]')?.dataset.q || null);
+  if (lq) {
+    const sel = `.kqb[data-q="${lq}"]`;
+    const stamp = await f.evaluate(s => document.querySelector(`${s} .kqprev[data-qlive] .kqstamp`)?.textContent || '', sel);
+    if (!/^LIVE\s*OVER A [A-Z ]+$/.test(stamp)) errs.push(`${lq}'s live preview is not stamped LIVE · OVER A <kind> (${stamp})`);
+    const pick = await f.evaluate(s => {
+      const x = [...document.querySelectorAll(`${s} .kqprev[data-qlive] [data-when]`)].find(e => !e.classList.contains('k-on') && /^Q\d+\.[\w.-]+=[\w.-]+$/.test(e.dataset.when));
+      return x ? x.dataset.when.split('.').slice(1).join('.').split('=') : null;
+    }, sel);
+    if (pick) {
+      await f.click(`${sel} .seg[data-qc="${pick[0]}"] [data-qo="${pick[1]}"]`); await f.waitForTimeout(150);
+      if (!(await f.evaluate(([s, k, v]) => document.querySelector(`${s} .kqprev[data-qlive] [data-when$=".${k}=${v}"]`).classList.contains('k-on'), [sel, ...pick]))) errs.push(`${lq}'s live UI did not follow ${pick.join('=')}`);
+    }
+  }
+  const pt = await f.evaluate(() => { const a = document.querySelector('.kqb .kigrid > .kidea.pitch'); return a ? [a.closest('.kqb[data-q]').dataset.q, a.dataset.show] : null; });
+  if (pt) {
+    const sel = `.kqb[data-q="${pt[0]}"]`;
+    await f.click(`${sel} .kishow[data-show="${pt[1]}"]`); await f.waitForTimeout(150);
+    const got = await f.evaluate(([s, k]) => { const a = document.querySelector(`${s} .kigrid > [data-show="${k}"]`); return { shown: !!a.getClientRects().length, h3: a.querySelector('h3')?.textContent, rows: a.querySelectorAll('dl dt').length }; }, [sel, pt[1]]);
+    if (!got.shown || !got.h3 || !got.rows) errs.push(`${pt[0]}'s pitch card ${pt[1]} did not show with its name and rows (${JSON.stringify(got)})`);
+  }
+  return errs;
+}
+
 // A press of `btn` on question q (already made, solid): the question folds to its line saying `word`, and the page
 // moves on to the next question left, or keeps the line in view; a tap on the line opens it with the press kept and
 // Fold in its row, Fold folds it again, and the press let go leaves it open.
@@ -506,8 +583,16 @@ async function hosted(frameDoc, out, settle) {
     if (!f.startsWith(dir + path.sep) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
     const head = { 'content-type': types[path.extname(f)] || 'application/octet-stream' };
     if (/^(audio|video)\//.test(head['content-type'])) head['access-control-allow-origin'] = 'null'; // as the board serves a clip
-    res.writeHead(200, head);
-    res.end(fs.readFileSync(f));
+    // Byte ranges as the board serves them (a 206 per Range): without them Chromium cannot seek a film, and the film
+    // preview's scrub line would sit at 0.
+    const data = fs.readFileSync(f), m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (m && (m[1] || m[2])) {
+      const a = m[1] ? Number(m[1]) : Math.max(0, data.length - Number(m[2])), z = m[1] && m[2] ? Math.min(Number(m[2]), data.length - 1) : data.length - 1;
+      res.writeHead(206, { ...head, 'accept-ranges': 'bytes', 'content-range': `bytes ${a}-${z}/${data.length}` });
+      return res.end(data.subarray(a, z + 1));
+    }
+    res.writeHead(200, { ...head, 'accept-ranges': 'bytes' });
+    res.end(data);
   });
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${srv.address().port}/`;

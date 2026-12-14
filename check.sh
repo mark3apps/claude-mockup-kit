@@ -27,10 +27,12 @@ python3 -c "from PIL import Image; Image.new('RGB', (1440, 900), (10, 12, 30)).s
 # for the fourth: stand-ins of different shades, so a shot shows the preview following the lit answer.
 mkdir -p "$OUT/questions-assets/shots"
 python3 -c "from PIL import Image; Image.new('RGB', (500, 280), (40, 60, 90)).save('$OUT/questions-assets/shots/a2.png'); [Image.new('RGB', (960, 540), (10 + 20 * i, 12, 30 + 25 * i)).save(f'$OUT/questions-assets/shots/{k}.png') for i, k in enumerate(('b1-1', 'b1-2', 'b2-1'))]"
+# B1's first preview carries its tools: a capture of today, two more angles; Q9's live panel sits over a capture of the HUD.
+python3 -c "from PIL import Image; [Image.new('RGB', (960, 540), rgb).save(f'$OUT/questions-assets/shots/{k}.png') for k, rgb in (('today', (60, 30, 40)), ('side', (30, 70, 60)), ('back', (70, 60, 30)))]; Image.new('RGB', (1440, 900), (20, 24, 50)).save('$OUT/questions-assets/shots/hud.png')"
 # One combination is a game film: the components example's clip stands in.
 cp examples/components/clips/lap.mp4 "$OUT/questions-assets/shots/b2-2.mp4"
 # Each render and film carries the capture record the capture step would write beside it (README: Questions), so its stamp shows.
-python3 -c "import hashlib, json, pathlib; [pathlib.Path(f'$OUT/questions-assets/shots/{k}.real.json').write_text(json.dumps({'kind': kind, 'sha256': hashlib.sha256(pathlib.Path(f'$OUT/questions-assets/shots/{k}').read_bytes()).hexdigest(), 'by': 'check.sh stand-in', 't': 0})) for k, kind in (('b1-1.png', 'game-render'), ('b1-2.png', 'game-render'), ('b2-1.png', 'game-render'), ('b2-2.mp4', 'game-film'))]"
+python3 -c "import hashlib, json, pathlib; [pathlib.Path(f'$OUT/questions-assets/shots/{k}.real.json').write_text(json.dumps({'kind': kind, 'sha256': hashlib.sha256(pathlib.Path(f'$OUT/questions-assets/shots/{k}').read_bytes()).hexdigest(), 'by': 'check.sh stand-in', 't': 0})) for k, kind in (('b1-1.png', 'game-render'), ('b1-2.png', 'game-render'), ('b2-1.png', 'game-render'), ('b2-2.mp4', 'game-film'), ('today.png', 'game-render'), ('side.png', 'game-render'), ('back.png', 'game-render'), ('hud.png', 'game-render'))]"
 
 # The report starter shows one picture: a plain stand-in.
 mkdir -p "$OUT/report-assets/shots"

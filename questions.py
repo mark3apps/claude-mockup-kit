@@ -9,7 +9,7 @@ beside it (<shot>.real.json). `python3 make.py` writes
 page.html; `python3 make.py --hosted DIR` writes what the board gets."""
 import sys
 sys.path.insert(0, '/home/user/claude-mockup-kit')  # EDIT if the kit's clone is elsewhere
-from pagekit import Page
+from pagekit import Page, el
 
 p = Page('Thruster Look', round=3, app_css=False)
 p.lede('EDIT: one paragraph on what this prototype settles. Each question below is at its own stage: quick ideas '
@@ -26,9 +26,14 @@ p.question('Q2', 'Does the flame read at speed?', 'polishing', why='The preview 
            answers=[('B1', 'Flame stretches with speed'), ('B2', 'A stream, not puffs')],
            choices=[('len', 'LONGEST', [('1', '1 ship length'), ('2', '2 ship lengths')], '2'),
                     ('core', 'CORE', [('white', 'white'), ('blue', 'blue')])])
+# A film gets play, pause and a scrub line. EDIT: a preview's tools (r1105), a strip of tabs over it, one at a time:
+# before= a stamped capture of today (AGAINST TODAY, a line to drag), insets= close-ups of the shot ((x, y) in its
+# pixels, zoom, caption), extra= more stamped stills (MORE ANGLES). Every picture in them carries its capture record.
 for a in ('B1', 'B2'):
     for n in ('1', '2'):
-        p.preview(f'shots/{a.lower()}-{n}.{"mp4" if (a, n) == ("B2", "2") else "png"}', answer=a, when={'len': n})
+        tools = dict(before='shots/today.png', insets=[((300, 200), 3, 'the nozzle'), ((700, 330), 3, 'the tail')],
+                     extra=[('shots/side.png', 'from the side'), ('shots/back.png', 'from behind')]) if (a, n) == ('B1', '1') else {}
+        p.preview(f'shots/{a.lower()}-{n}.{"mp4" if (a, n) == ("B2", "2") else "png"}', answer=a, when={'len': n}, **tools)
 
 # EDIT: an ideation question: TODAY, then three to five quick options drawn in code.
 q3 = p.question('Q3', 'How does the flame show a turn?', 'ideation', why='Read the turn at a glance, without a readout.',
@@ -89,6 +94,32 @@ q8.tool(p.costs({'title': 'Flame upgrades', 'unit': '', 'group': {'name': 'TIER'
                      {'id': 'flame.L1', 'kind': 'up', 'costs': {'ore': 20, 'pyre': 5}},
                      {'id': 'flame.L2', 'kind': 'up', 'costs': {'ore': 40, 'pyre': 15}}]}]},
                 id='flamecost', src='flamecost-data'))
+# EDIT: a UI drawn live over a stamped capture of its screen (r1105 E1): live= markup from the app's own classes in the
+# screen's pixels, its parts following the question's picks with when=; stamped LIVE · OVER A GAME RENDER. Only UI
+# goes live: a world look, a film or a render stays a capture.
+q9 = p.question('Q9', 'Where does the speed readout sit?', 'polishing', answers=[('H1', 'A panel in the corner')],
+                shown='a live panel over a captured screen, because its place and size are easier tried than captured')
+q9.row('corner', 'CORNER', [('tl', 'top left'), ('tr', 'top right')], picked='tr')
+q9.toggle('bar', 'FILL BAR', 'Fill bar', on=True)
+panel = 'position:absolute;top:40px;width:340px;padding:18px 24px;border:2px solid #5ec8ff;border-radius:10px;background:rgba(7,11,23,.86);color:#e6ebf3;font:700 40px system-ui'
+p.preview('shots/hud.png', answer='H1', live=[
+    el('div', 'SPEED 412', el('div', el('i', style='display:block;width:62%;height:100%;background:#5ec8ff'),
+                              style='height:10px;margin-top:10px;background:#1b2440', data_when='Q9.bar'),
+       style=f'{panel};{side}:40px', data_when=f'Q9.corner={k}') for k, side in (('tl', 'left'), ('tr', 'right'))])
+
+# EDIT: options that are plans with nothing to draw: pitch cards behind the chips (r1105 F1), each a picture, the name
+# with tags, one line and its rows; the chips switch and pick them as any option.
+p.question('Q10', 'How do the flames get cheaper to draw?', 'ideation',
+           shown='pitch cards, because a plan has nothing to draw')
+p.today('Every flame is drawn fresh each frame.', kind='pitch', rows={'Costs': 'About 2 ms a frame with ten ships.'})
+p.idea('P1', 'Bake the flames', 'Each flame is drawn once a second and stretched between.', kind='pitch',
+       art='shots/a2.png', tags=[('RECOMMENDED', 'rec')],
+       rows={'How': 'A picture per ship, stretched by speed.', 'Get': 'Under 0.3 ms a frame.', 'Costs': 'One part of work.'})
+p.idea('P2', 'Fewer sparks', 'Halve the sparks past five ships.', kind='pitch',
+       rows={'Get': 'About 1 ms a frame.', 'Costs': 'Busy fights look thinner.'})
+p.idea('P3', 'Share one flame', 'Every ship of one hull draws the same flame.', kind='pitch', tags=[('2 PARTS', 'big')],
+       rows={'Get': 'About 0.5 ms a frame.', 'Costs': 'Two parts of work; flames stop differing.'})
+
 p.picks(format='THRUSTER LOOK R3: {items}')
 
 # EDIT: the draw functions, one per idea and today tile, each on a 300 x 150 field.
