@@ -522,6 +522,8 @@ class Builder(unittest.TestCase):
             (lambda p: (p.question('Q1', 'T', 'polishing', answers=[('A1', 'a')]), p.preview('shot.png', answer='Z9')), 'not one of its answers'),
             (lambda p: (p.question('Q1', 'T', 'polishing', answers=[('A1', 'a')]), p.render()), 'no preview()'),
             (lambda p: (p.question('Q1', 'T', 'ideation'), p.idea('A1', 'a', 'one', draw='d'), p.render()), 'give it 3'),
+            (lambda p: (p.question('Q1', 'T', 'ideation'), [p.idea(f'A{i}', 'a', 'one', draw='d') for i in range(1, 7)], p.render()),
+             'with 6 ideas: give it 3 to 5'),
         ]
         for fn, words in cases:
             with self.assertRaises(SystemExit, msg=words) as e:

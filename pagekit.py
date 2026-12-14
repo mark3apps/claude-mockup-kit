@@ -218,6 +218,7 @@ POLISH_WORDS = 'Rendered by the real game. Moving this round forward hands it of
 # A prototype's questions each move on their own (r1021, replacing the two phases): the board's words for each state.
 QSTATES = {'ideation': 'Ideation', 'polishing': 'Polishing', 'finalized': 'Finalized', 'closed': 'Closed'}
 QIDEAS_MIN = 3  # the board refuses an ideation question with fewer options (r1021 contract)
+QIDEAS_MAX = 5  # Mark's ask (r1021): an ideation question shows four to five options
 QPOLISH_MAX = 2  # a polishing question is narrowed to one or two answers (r1021 contract)
 
 
@@ -772,8 +773,8 @@ class Page:
         if not self.qs_ or self.qdone:
             return
         for q in self.qs_:
-            if q['state'] == 'ideation' and q['ideas'] < QIDEAS_MIN:
-                raise SystemExit(f'question {q["id"]} is in ideation with {q["ideas"]} ideas: give it {QIDEAS_MIN} to 5')
+            if q['state'] == 'ideation' and not QIDEAS_MIN <= q['ideas'] <= QIDEAS_MAX:
+                raise SystemExit(f'question {q["id"]} is in ideation with {q["ideas"]} ideas: give it {QIDEAS_MIN} to {QIDEAS_MAX}')
             if q['state'] == 'polishing' and not q['previews']:
                 raise SystemExit(f'question {q["id"]} is polishing with no preview(): show each answer in the real look')
         self.qdone = True
