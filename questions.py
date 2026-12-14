@@ -3,8 +3,9 @@
 part marked EDIT. The page lists the prototype's questions in order, each in its state on the card: ideation
 (quick options drawn in code, TODAY first), polishing (the one or two answers kept, in the real look, with finer
 choices beside one preview), finalized and closed (one line each). Mark presses a button under each open question
-and sends the whole round with one CONTINUE; the next round says what the thread did with each (did=), and the board
-takes a polishing preview only with its capture record beside it (<shot>.real.json). `python3 make.py` writes
+(ANSWER, IDEATE MORE and POLISH MORE fold it to a line) and sends the whole round with one CONTINUE; the next round
+says what the thread did with each (did=), and the board takes a polishing preview only with its capture record
+beside it (<shot>.real.json). `python3 make.py` writes
 page.html; `python3 make.py --hosted DIR` writes what the board gets."""
 import sys
 sys.path.insert(0, '/home/user/claude-mockup-kit')  # EDIT if the kit's clone is elsewhere

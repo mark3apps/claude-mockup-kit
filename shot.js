@@ -83,10 +83,12 @@ async function phaseErrors(f) {
 // A page of questions (README: Questions): an ideation question's chip pressed twice ends in POLISH and its count
 // says so, TODAY never does, and ANSWER lights dashed under it; a polishing question's options light, its preview and
 // words follow them and its row lights BUILD once touched; a button pressed goes solid; Not what I meant and Close
-// question open their words; a stamped preview names its kind; standalone the round's bar counts what is answered,
-// checks first and opens its list. Hosted (p is the shell's page): the state message carries questions (btn, lit,
-// touched, back, close) and q, Reopen and Add a question reach the shell as act until it says round, then ride in the
-// state (reopen, adds), and the shell's goto, sent and restore (presses, NEW) go through.
+// question open their words; a stamped preview names its kind; ANSWER, IDEATE MORE and POLISH MORE pressed fold the
+// question to its line and move the page on, never a dashed suggestion or BUILD, the line opens it with the press
+// kept and Fold folds it back; standalone the round's bar counts what is left, checks first and opens its list.
+// Hosted (p is the shell's page): the state message carries questions (btn, lit, touched, back, close) and q, Reopen
+// and Add a question reach the shell as act until it says round, then ride in the state (reopen, adds), and the
+// shell's goto, sent and restore (presses, NEW, folded with no motion) go through.
 async function questionErrors(f, p) {
   const errs = [];
   const ids = await f.evaluate(() => [...document.querySelectorAll('.kqb[data-q]')].map(b => [b.dataset.q, b.dataset.qstate]));
@@ -104,6 +106,8 @@ async function questionErrors(f, p) {
     if (got.tag !== 'POLISH' || got.shown !== opt || !/^1 to polish/.test(got.count || '')) errs.push(`pressing ${q}'s ${opt} twice did not pick it for polishing (${JSON.stringify(got)})`);
     const lit = await f.evaluate(s => [...document.querySelectorAll(`${s} > .kqrow [data-qbtn]`)].map(x => x.dataset.qbtn + (x.classList.contains('sug') ? ':sug' : x.classList.contains('on') ? ':on' : '')).join(' '), sel);
     if (lit !== 'ideate answer:sug') errs.push(`${q} with an option picked does not light ANSWER dashed under it (${lit})`);
+    if (await f.evaluate(s => document.querySelector(s).classList.contains('kqtick'), sel)) errs.push(`${q}'s dashed ANSWER folded it: only a press folds`);
+    errs.push(...await foldErrors(f, q, 'answer', 'ANSWER'));
     if (p) {
       const s = await last('state'), mine = s && (s.questions || []).find(x => x.id === q);
       if (!mine || !mine.picked.includes(opt) || mine.btn !== 'answer' || mine.lit !== 'suggested' || mine.touched !== true
@@ -125,11 +129,15 @@ async function questionErrors(f, p) {
       if (now.lit !== 'true' || now.line === before || now.shown !== 1) errs.push(`a finer choice on ${q} did not light, change the words under the preview, or show one preview (${JSON.stringify(now)})`);
       if (p) { const s = await last('state'); if (!s || !(s.questions || []).some(x => x.id === q && x.picked.length === 1 && x.btn === 'build' && x.lit === 'suggested')) errs.push(`${q}'s lit answer and its BUILD did not reach the shell`); }
     }
+    await f.click(`${sel} > .kqrow [data-qbtn="build"]`); await f.waitForTimeout(150);
+    const build = await f.evaluate(s => ({ on: document.querySelector(`${s} > .kqrow [data-qbtn="build"]`).classList.contains('on'), fold: document.querySelector(s).classList.contains('kqtick') }), sel);
+    if (!build.on || build.fold) errs.push(`pressing BUILD on ${q} did not go solid with the question open (${JSON.stringify(build)})`);
+    await f.click(`${sel} > .kqrow [data-qbtn="build"]`); await f.waitForTimeout(100);
     await f.click(`${sel} > .kqrow [data-qbtn="polish"]`); await f.waitForTimeout(150);
     const solid = await f.evaluate(s => document.querySelector(`${s} > .kqrow [data-qbtn="polish"]`).classList.contains('on'), sel);
     if (!solid) errs.push(`pressing POLISH MORE on ${q} did not make it solid`);
     if (p) { const m = ((await last('state')).questions || []).find(x => x.id === q); if (!m || m.btn !== 'polish' || m.lit !== 'pressed') errs.push(`${q}'s pressed POLISH MORE did not reach the shell (${JSON.stringify(m)})`); }
-    await f.click(`${sel} > .kqrow [data-qbtn="polish"]`); await f.waitForTimeout(100);
+    errs.push(...await foldErrors(f, q, 'polish', 'POLISH MORE'));
   }
   // Not what I meant puts the question back here and opens its words; pressed again it keeps the thread's move.
   const did = await f.evaluate(() => document.querySelector('.kqb[data-q] > .kqdid [data-qback]')?.closest('.kqb').dataset.q);
@@ -159,12 +167,12 @@ async function questionErrors(f, p) {
     const bar = await f.evaluate(() => ({ bar: !!document.querySelector('.kqbar'), sum: document.querySelector('.kqbar .sum')?.textContent || '' }));
     if (!bar.bar) errs.push('a page of questions without its bar standalone');
     else if (ids.some(([, s]) => s === 'ideation' || s === 'polishing')) {
-      if (!/^\d+ of \d+ answered/.test(bar.sum)) errs.push(`the bar does not count what is answered (${bar.sum})`);
+      if (!/^(\d+ left|All \d+ answered)/.test(bar.sum)) errs.push(`the bar does not count what is left (${bar.sum})`);
       await f.click('.kqbar [data-qpeek]'); await f.waitForTimeout(100);
       const n = await f.evaluate(() => document.querySelector('.kqpeek').hidden ? -1 : document.querySelectorAll('.kqpeek .pline').length);
       if (n !== ids.filter(([, s]) => s === 'ideation' || s === 'polishing').length) errs.push(`the bar's arrow did not open one line per open question (${n})`);
       await f.click('.kqbar [data-qpeek]');
-      if (/still to answer/.test(bar.sum)) {
+      if (await f.$('.kqbar .qleft.none')) {
         await f.click('.kqbar [data-qbar="continue"]'); await f.waitForTimeout(100);
         if (!(await f.evaluate(() => document.querySelector('.kqbar .sum').classList.contains('warn')))) errs.push('CONTINUE with a question not answered did not check first');
       }
@@ -218,7 +226,44 @@ async function questionErrors(f, p) {
     const m = ((await last('state')).questions || []).find(x => x.id === q);
     if (!m || m.btn !== pressed || m.lit !== 'pressed') errs.push(`the shell's restore did not put back ${q}'s pressed ${pressed} (${JSON.stringify(m)})`);
     if (!(await f.evaluate(x => document.querySelector(`.kqb[data-q="${x}"] .qnew`), q))) errs.push(`the shell's restore new: true did not mark ${q} NEW`);
+    // A restored ANSWER, IDEATE MORE or POLISH MORE comes back folded, as he left it, with no motion and no scroll.
+    const st = ids.find(([x]) => x === q)[1], k = st === 'ideation' ? 'ideate' : 'polish';
+    await p.evaluate(([x, b]) => window.tell({ type: 'restore', state: {}, notes: {}, questions: [{ id: x, btn: b, lit: 'pressed' }] }), [q, k]); await p.waitForTimeout(60);
+    const r = await f.evaluate(x => { const b = document.querySelector(`.kqb[data-q="${x}"]`); return { fold: b.classList.contains('kqtick'), h: b.style.height }; }, q);
+    if (!r.fold || r.h) errs.push(`the shell's restore of ${q}'s pressed ${k} did not come back folded at once (${JSON.stringify(r)})`);
+    await p.evaluate(x => window.tell({ type: 'restore', state: {}, notes: {}, questions: [{ id: x, btn: null }] }), q); await p.waitForTimeout(60);
   }
+  return errs;
+}
+
+// A press of `btn` on question q (already made, solid): the question folds to its line saying `word`, and the page
+// moves on to the next question left, or keeps the line in view; a tap on the line opens it with the press kept and
+// Fold in its row, Fold folds it again, and the press let go leaves it open.
+async function foldErrors(f, q, btn, word) {
+  const errs = [], sel = `.kqb[data-q="${q}"]`;
+  if (!(await f.evaluate(s => document.querySelector(`${s} > .kqrow [data-qbtn].on`), sel))) await f.click(`${sel} > .kqrow [data-qbtn="${btn}"]`);
+  await f.waitForTimeout(900);
+  const got = await f.evaluate(s => {
+    const b = document.querySelector(s), l = b.querySelector(':scope > .qtick'), r = l && l.getBoundingClientRect();
+    return { fold: b.classList.contains('kqtick'), word: l?.querySelector('.w')?.textContent, ans: l?.querySelector('.ans')?.textContent,
+      shown: !!r && r.height > 0 && r.height < 60, row: !!b.querySelector(':scope > .kqrow').getClientRects().length, h: b.style.height };
+  }, sel);
+  if (!got.fold || !got.shown || got.row || got.word !== word || !got.ans || got.h) errs.push(`pressing ${word} on ${q} did not fold it to its line (${JSON.stringify(got)})`);
+  const next = await f.evaluate(s => {
+    const b = document.querySelector(s), open = [...document.querySelectorAll('.kqb[data-q]:not(.kqsent):not(.kqtick)')].filter(x => x.querySelector(':scope > .kqrow [data-qbtn]') && !x.querySelector(':scope > .kqrow [data-qbtn].on') && !x.classList.contains('kqback') && !x.classList.contains('kqclose'));
+    const n = open.find(x => b.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING) || open[0], se = document.scrollingElement;
+    return n ? { id: n.dataset.q, top: Math.round(n.getBoundingClientRect().top), end: se.scrollTop >= se.scrollHeight - innerHeight - 2, start: se.scrollTop <= 0 } : null;
+  }, sel);
+  if (next && Math.abs(next.top - 12) > 3 && !(next.top > 12 && next.start) && !(next.top < 12 && next.end)) errs.push(`folding ${q} did not move the page on to ${next.id} (its top at ${next.top})`);
+  await f.click(`${sel} > .qtick`); await f.waitForTimeout(150);
+  const open = await f.evaluate(s => { const b = document.querySelector(s); return { fold: b.classList.contains('kqtick'), on: b.querySelector(':scope > .kqrow .on')?.dataset.qbtn, link: !b.querySelector(':scope > .kqrow [data-qrefold]').hidden }; }, sel);
+  if (open.fold || open.on !== btn || !open.link) errs.push(`a tap on ${q}'s line did not open it with ${word} kept and Fold in its row (${JSON.stringify(open)})`);
+  await f.click(`${sel} > .kqrow [data-qrefold]`); await f.waitForTimeout(900);
+  if (!(await f.evaluate(s => document.querySelector(s).classList.contains('kqtick'), sel))) errs.push(`Fold on ${q} did not fold it again`);
+  await f.click(`${sel} > .qtick`); await f.waitForTimeout(150);
+  await f.click(`${sel} > .kqrow [data-qbtn="${btn}"]`); await f.waitForTimeout(150);
+  const gone = await f.evaluate(s => { const b = document.querySelector(s); return { fold: b.classList.contains('kqtick'), on: !!b.querySelector(':scope > .kqrow .on'), link: !b.querySelector(':scope > .kqrow [data-qrefold]').hidden }; }, sel);
+  if (gone.fold || gone.on || gone.link) errs.push(`letting go of ${word} on ${q} did not leave it open with nothing pressed (${JSON.stringify(gone)})`);
   return errs;
 }
 

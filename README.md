@@ -308,7 +308,11 @@ Under each open question one row of buttons says what Mark wants of it (r1043): 
 IDEATE, POLISH MORE or BUILD in polishing, and a quiet Close question. The page lights the likely one dashed from his
 picks ("suggested from your picks"): ideation with an option picked lights ANSWER (a note too), with none IDEATE
 MORE; polishing lights BUILD once he touched it, POLISH MORE with a note on it, and nothing while untouched. A press
-makes it solid; pressed again it lets go. Nothing leaves the page until the round's one CONTINUE in the board's bar,
+makes it solid; pressed again it lets go. A press of ANSWER, IDEATE MORE or POLISH MORE also folds the question to one
+quiet line (r1079): a pink tick, its id and title, the button's word and his picks; the page then moves on to the next
+question with no press. A tap on the line opens it with the press kept and a Fold link in its row; BUILD, a polishing
+IDEATE, Close question, Not what I meant and a dashed suggestion never fold, and a round restored from the board's
+draft opens folded, with no motion. Nothing of the fold is stored or sent. Nothing leaves the page until the round's one CONTINUE in the board's bar,
 which sends every question's button at once; BUILD finalizes there. The thread then chooses an ANSWERed ideation
 question's next state (polishing, or another ideation round) and says so on the next round with `did`; Not what I
 meant on that line shows the question back where it was, opens a words box (dictation hosted) and rides with
@@ -336,11 +340,11 @@ CONTINUE. The thread never finalizes, closes or reopens: the board refuses an up
   choices: [{id, title, options: [{id, name}], picked}], previews, did, new}]`, `previews` on a polishing one as
   `[{file, src, answer, when, kind, sha256, by, t}]`, `file` its name under files/, `sha256` the source shot's); the h1's line counts what is open and finalized unless
   `sub` is given. Open questions are items (a note on each as a whole), and so are an ideation question's ideas.
-- Standalone the kit draws the board's round bar itself under the page: how many open questions are answered and
-  which are left, an arrow opening one line per question (its button as a chip and what is picked), and CONTINUE
+- Standalone the kit draws the board's round bar itself under the page: how many open questions are left (no press,
+  Close question or Not what I meant) with a button jumping to each, an arrow opening one line per question (its button as a chip and what is picked), and CONTINUE
   (CONTINUE TO BUILD when every open question is on BUILD), which checks first while one has no button and only says
   what it would send. Hosted the board draws it. `shot.js` checks the chips, the choices, the preview, the row, the
-  did line, the stamps and the bar, and hosted, every message above.
+  did line, the stamps, the fold and the bar, and hosted, every message above.
 
 ## Two phases
 
