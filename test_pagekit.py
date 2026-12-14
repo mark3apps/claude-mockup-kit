@@ -548,6 +548,24 @@ class Builder(unittest.TestCase):
         self.assertTrue((out / 'files' / stamped['file']).is_file())
         self.assertIsNone(bare['kind'])
 
+    def test_polishing_preview_can_be_a_game_film(self):
+        # report #848: macq.py fetch records every fetched film, but a preview shot was always an <img>
+        (self.dir / 'run.mp4').write_bytes(b'\x00\x00\x00\x18ftypmp42 stand-in film')
+        self.record('run.mp4', kind='game-film')
+        p = Page('X', round=1, assets=self.dir, app_css=False)
+        p.question('Q1', 'T', 'polishing', answers=[('A1', 'a')])
+        p.preview('run.mp4', answer='A1')
+        h = p.render()
+        self.assertIn('<video src="@@VID:run.mp4@@" autoplay loop muted playsinline', h)
+        self.assertIn('data-qkind="game-film"', h)
+        self.assertIn('✓ GAME FILM', h)
+        out = self.dir / 'hosted'
+        text, _ = p.bundle(out)
+        film = json.loads((out / 'page.json').read_text())['questions'][0]['previews'][0]
+        self.assertEqual((film['src'], film['kind']), ('run.mp4', 'game-film'))
+        self.assertTrue(film['file'].endswith('.mp4') and (out / 'files' / film['file']).is_file())
+        self.assertIn(f'src="files/{film["file"]}"', text)
+
     def test_previews_refuse_cap_and_a_record_of_another_picture(self):
         p = Page('X', round=1, assets=self.dir, app_css=False)
         p.question('Q1', 'T', 'polishing', answers=[('A1', 'a')])

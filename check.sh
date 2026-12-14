@@ -23,12 +23,14 @@ python3 -c "from PIL import Image; [Image.new('RGB', (500, 280), (10, 12, 30)).s
 mkdir -p "$OUT/ideas-assets/shots"
 python3 -c "from PIL import Image; Image.new('RGB', (1440, 900), (10, 12, 30)).save('$OUT/ideas-assets/shots/today.png')"
 
-# The questions starter needs its finalized answer's picture and a render per polishing combination: stand-ins
-# of different shades, so a shot shows the preview following the lit answer.
+# The questions starter needs its finalized answer's picture, a render for three polishing combinations and a film
+# for the fourth: stand-ins of different shades, so a shot shows the preview following the lit answer.
 mkdir -p "$OUT/questions-assets/shots"
-python3 -c "from PIL import Image; Image.new('RGB', (500, 280), (40, 60, 90)).save('$OUT/questions-assets/shots/a2.png'); [Image.new('RGB', (960, 540), (10 + 20 * i, 12, 30 + 25 * i)).save(f'$OUT/questions-assets/shots/{k}.png') for i, k in enumerate(('b1-1', 'b1-2', 'b2-1', 'b2-2'))]"
-# Each render carries the capture record the capture step would write beside it (README: Questions), so its stamp shows.
-python3 -c "import hashlib, json, pathlib; [pathlib.Path(f'$OUT/questions-assets/shots/{k}.png.real.json').write_text(json.dumps({'kind': 'game-render', 'sha256': hashlib.sha256(pathlib.Path(f'$OUT/questions-assets/shots/{k}.png').read_bytes()).hexdigest(), 'by': 'check.sh stand-in', 't': 0})) for k in ('b1-1', 'b1-2', 'b2-1', 'b2-2')]"
+python3 -c "from PIL import Image; Image.new('RGB', (500, 280), (40, 60, 90)).save('$OUT/questions-assets/shots/a2.png'); [Image.new('RGB', (960, 540), (10 + 20 * i, 12, 30 + 25 * i)).save(f'$OUT/questions-assets/shots/{k}.png') for i, k in enumerate(('b1-1', 'b1-2', 'b2-1'))]"
+# One combination is a game film: the components example's clip stands in.
+cp examples/components/clips/lap.mp4 "$OUT/questions-assets/shots/b2-2.mp4"
+# Each render and film carries the capture record the capture step would write beside it (README: Questions), so its stamp shows.
+python3 -c "import hashlib, json, pathlib; [pathlib.Path(f'$OUT/questions-assets/shots/{k}.real.json').write_text(json.dumps({'kind': kind, 'sha256': hashlib.sha256(pathlib.Path(f'$OUT/questions-assets/shots/{k}').read_bytes()).hexdigest(), 'by': 'check.sh stand-in', 't': 0})) for k, kind in (('b1-1.png', 'game-render'), ('b1-2.png', 'game-render'), ('b2-1.png', 'game-render'), ('b2-2.mp4', 'game-film'))]"
 
 # name, make script, the folder its pictures and files are read from
 pages=(
