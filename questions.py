@@ -120,6 +120,12 @@ p.idea('P2', 'Fewer sparks', 'Halve the sparks past five ships.', kind='pitch',
 p.idea('P3', 'Share one flame', 'Every ship of one hull draws the same flame.', kind='pitch', tags=[('2 PARTS', 'big')],
        rows={'Get': 'About 0.5 ms a frame.', 'Costs': 'Two parts of work; flames stop differing.'})
 
+# EDIT: the size lineup open inside a question (q.tool(p.sizes(...))): every item at true scale in a box of the page,
+# the sizes he leaves its answer, sent as the question's `sizes` part. sprites.json and s/ from the project's sprite tool.
+q11 = p.question('Q11', 'How big should the flame ships be?', 'polishing', answers=[('Z1', 'Today\'s sizes, tuned')],
+                 shown='the size lineup, because the answer is a set of sizes')
+q11.tool(p.sizes('Every ship at true scale. Click one to resize it; pinch or Ctrl-scroll to zoom.', sprites='sprites.json'))
+
 p.picks(format='THRUSTER LOOK R3: {items}')
 
 # EDIT: the draw functions, one per idea and today tile, each on a 300 x 150 field.

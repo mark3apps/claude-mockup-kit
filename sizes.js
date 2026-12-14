@@ -4,12 +4,18 @@
 // The sky is a world grid: its small square's size is in the view bar.
 // The changes are the page's picks: COPY carries them standalone, the board's send bar hosted. Reads script#sizes
 // (README: Size lineups). Load after kit.js.
+// In a question (q.tool(p.sizes(...)), .szq) the same lineup is a box in the page: every size below is the box's,
+// its changes panel is .szpicks (the page's own .picks is its copy box), and plain scrolling scrolls the page.
 (() => {
   if (!window.Mock) throw new Error('sizes: load kit.js before sizes.js');
   const run = window.__mockKit;
   const sig = { signal: run.signal };
-  const one = s => document.querySelector(s);
+  const Q = document.querySelector('.szq');
+  const one = s => (Q || document).querySelector(s);
   const all = (s, r = document) => [...r.querySelectorAll(s)];
+  const PK = one(Q ? '.szpicks' : '.picks');
+  const vw = () => Q ? cv.clientWidth : innerWidth, vh = () => Q ? cv.clientHeight : innerHeight;
+  const org = () => Q ? cv.getBoundingClientRect() : { left: 0, top: 0 };
   const D = JSON.parse(one('script#sizes').textContent);
   const U = D.unit || 'u';
   const KMAX = 4;
@@ -131,7 +137,7 @@
 
   function size() {
     const d = devicePixelRatio || 1;
-    cv.width = innerWidth * d; cv.height = innerHeight * d;
+    cv.width = vw() * d; cv.height = vh() * d;
     cx.setTransform(d, 0, 0, d, 0, 0);
   }
   // The gaps and row heads are screen pixels, so the fit is searched for, not solved: for each
@@ -141,10 +147,10 @@
   // the art gets under ART_SHARE of that fit's height (many rows' heads, a phone), the rows wrap
   // at the screen's edge and run PAN_SCREENS screens down instead, or as far down as they need.
   function fit() {
-    const top = (one('.stop')?.getBoundingClientRect().bottom || 0) + 16;
-    const aw = innerWidth - 48, ah = innerHeight - top - 24;
-    const pk = one('.picks')?.getBoundingClientRect();
-    const areas = pk && pk.width && innerWidth > 860 ? [[aw, pk.top - 16 - top], [pk.left - 16 - 24, ah]] : [[aw, ah]];
+    const o = org(), top = (one('.stop') ? one('.stop').getBoundingClientRect().bottom - o.top : 0) + 16;
+    const aw = vw() - 48, ah = vh() - top - 24;
+    const r = PK?.getBoundingClientRect(), pk = r && { width: r.width, top: r.top - o.top, left: r.left - o.left };
+    const areas = pk && pk.width && vw() > 860 ? [[aw, pk.top - 16 - top], [pk.left - 16 - 24, ah]] : [[aw, ah]];
     // W null: wrap at the screen's edge.
     const fits = (s, W, w, h) => { view.s = ls = s; wrapW = W ?? w / s; relayout(); return world.w * s <= w && world.h * s <= h; };
     const best = (W, w, h) => {
@@ -184,7 +190,7 @@
     cx.fillText(clip(`${(it.len * it.k).toFixed(1)} ${U}${it.k !== 1 ? `  (was ${it.len.toFixed(1)})` : ''}`, room), sx, ly + 35);
   }
   function draw() {
-    const W = innerWidth, H = innerHeight;
+    const W = vw(), H = vh();
     let selAt = null;
     cx.fillStyle = C.page; cx.fillRect(0, 0, W, H);
     const step = niceStep(GRID_PX / view.s), major = step * (String(step)[0] === '2' ? 5 : String(step)[0] === '5' ? 2 : 10);
@@ -260,15 +266,16 @@
 
   const pts = new Map();
   let moved = 0, pinch0 = null;
+  const at = e => { const o = org(); return [e.clientX - o.left, e.clientY - o.top]; };
   const dist = (a, b) => Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2);
   cv.addEventListener('pointerdown', e => {
-    cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; cv.classList.add('drag');
+    cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, at(e)); moved = 0; cv.classList.add('drag');
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = { d: dist(a, b), s: view.s }; }
   }, sig);
   cv.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) return;
-    const [px, py] = pts.get(e.pointerId), dx = e.clientX - px, dy = e.clientY - py;
-    pts.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
+    const [px, py] = pts.get(e.pointerId), [ex, ey] = at(e), dx = ex - px, dy = ey - py;
+    pts.set(e.pointerId, [ex, ey]); moved += Math.abs(dx) + Math.abs(dy);
     if (pts.size === 2 && pinch0) { const [a, b] = [...pts.values()]; zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, pinch0.s * dist(a, b) / pinch0.d / view.s); return; }
     view.x += dx; view.y += dy; draw();
   }, sig);
@@ -276,16 +283,17 @@
     const was = pts.delete(e.pointerId);
     if (pts.size < 2) pinch0 = null;
     cv.classList.remove('drag');
-    if (was && moved < 6 && !pts.size && e.type === 'pointerup') pick(e.clientX, e.clientY, e.shiftKey || e.ctrlKey || e.metaKey || one('#smulti')?.getAttribute('aria-pressed') === 'true');
+    if (was && moved < 6 && !pts.size && e.type === 'pointerup') pick(...at(e), e.shiftKey || e.ctrlKey || e.metaKey || one('#smulti')?.getAttribute('aria-pressed') === 'true');
   };
   cv.addEventListener('pointerup', up, sig);
   cv.addEventListener('pointercancel', up, sig);
-  cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, { passive: false, signal: run.signal });
+  // In a question the page scrolls past the box: only a pinch (a trackpad's comes as Ctrl) or Ctrl-scroll zooms there.
+  cv.addEventListener('wheel', e => { if (Q && !e.ctrlKey) return; e.preventDefault(); zoomAt(...at(e), Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, { passive: false, signal: run.signal });
 
   // The dock is the picked item: it carries data-item, so its Tell me more names the item.
   const dock = one('#sdock');
   function fold(m) {
-    one('.picks').classList.toggle('min', m);
+    PK.classList.toggle('min', m);
     one('#sfold').textContent = m ? 'SHOW' : 'HIDE';
     one('#sfold').setAttribute('aria-expanded', String(!m));
   }
@@ -301,12 +309,13 @@
     sels = list;
     sel = sels[0] || null; dock.hidden = !sel;
     rebase();
-    if (sel && innerWidth <= 860) { fold(true); if (panel && !panel.hidden) { panel.hidden = true; showFilter(); } }
-    if (sel) {
+    if (sel && vw() <= 860) { fold(true); if (panel && !panel.hidden) { panel.hidden = true; showFilter(); } }
+    // In a question the dock is no item: the sprites' labels are not the page's, and the question carries the sizes.
+    if (sel && !Q) {
       dock.dataset.item = sels.map(i => i.id).join(', ');
       dock.dataset.name = sels.length > 1 ? `${sels.length} items` : sel.use ? `${sel.name} · ${sel.use}` : sel.name;
-      fill();
     }
+    if (sel) fill();
     draw();
   }
   const clampK = k => { k = Math.max(1 / KMAX, Math.min(KMAX, k)); return Math.abs(k - 1) < 0.005 ? 1 : k; };
@@ -336,7 +345,8 @@
     one('#ssame').textContent = `ALL ${same.length} OF THESE`;
     one('#smrow').hidden = one('#smatch').hidden && one('#ssame').hidden && !matchMedia('(pointer: coarse)').matches;
   }
-  function apply(f) { sels.forEach(i => { i.k = clampK(f(i)); }); relayout(); fill(); save(); draw(); Mock.refresh(); }
+  const refresh = () => { if (Q) PK.querySelector('pre').textContent = lines(); Mock.refresh(); };
+  function apply(f) { sels.forEach(i => { i.k = clampK(f(i)); }); relayout(); fill(); save(); draw(); refresh(); }
   const setK = k => apply(() => k);
   function save() {
     try {
@@ -371,15 +381,15 @@
   addTap.addEventListener('click', () => addTap.setAttribute('aria-pressed', String(addTap.getAttribute('aria-pressed') !== 'true')), sig);
   hideBtn.addEventListener('click', () => { sels.forEach(i => hidden.add(sid(i))); select(null); changed(); }, sig);
   one('#sclose').addEventListener('click', () => select(null), sig);
-  one('#sundo').addEventListener('click', () => { items.forEach(i => { i.k = 1; }); rebase(); save(); relayout(); if (sel) fill(); draw(); Mock.refresh(); }, sig);
-  one('#zin').addEventListener('click', () => zoomAt(innerWidth / 2, innerHeight / 2, 1.5), sig);
-  one('#zout').addEventListener('click', () => zoomAt(innerWidth / 2, innerHeight / 2, 1 / 1.5), sig);
+  one('#sundo').addEventListener('click', () => { items.forEach(i => { i.k = 1; }); rebase(); save(); relayout(); if (sel) fill(); draw(); refresh(); }, sig);
+  one('#zin').addEventListener('click', () => zoomAt(vw() / 2, vh() / 2, 1.5), sig);
+  one('#zout').addEventListener('click', () => zoomAt(vw() / 2, vh() / 2, 1 / 1.5), sig);
   one('#zfit').addEventListener('click', fit, sig);
   one('#znames').addEventListener('click', e => { names = !names; e.currentTarget.setAttribute('aria-pressed', String(names)); draw(); }, sig);
   one('#sfold').addEventListener('click', () => {
-    const m = !one('.picks').classList.contains('min');
+    const m = !PK.classList.contains('min');
     fold(m);
-    if (!m && innerWidth <= 860) select(null);
+    if (!m && vw() <= 860) select(null);
   }, sig);
   if (!FACETS.length) Mock.keys({ Escape: () => select(null) });
 
@@ -394,7 +404,8 @@
     panel = document.createElement('div');
     panel.id = 'sfilter'; panel.className = 'sfpop'; panel.hidden = true;
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Filter');
-    document.body.appendChild(panel);
+    (Q || document.body).appendChild(panel);
+    if (Q) run.signal.addEventListener('abort', () => panel.remove());
     ftog.setAttribute('aria-controls', 'sfilter');
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const tabs = el('div', 'sftabs'), chips = el('div', 'sfchips'), foot = el('div', 'sffoot'), gone = el('div', 'sfchips sfgone');
@@ -430,13 +441,13 @@
     }, sig);
     rowsSel.addEventListener('change', () => { rowsBy = rowsSel.value; changed(); }, sig);
     const place = () => {
-      const r = one('.szoom').getBoundingClientRect();
-      panel.style.top = `${r.bottom + 6}px`;
-      panel.style.right = `${Math.max(16, Math.min(innerWidth - r.right, innerWidth - 16 - panel.offsetWidth))}px`;
+      const r = one('.szoom').getBoundingClientRect(), o = Q ? Q.getBoundingClientRect() : { top: 0, right: innerWidth }, W = Q ? Q.clientWidth : innerWidth;
+      panel.style.top = `${r.bottom - o.top + 6}px`;
+      panel.style.right = `${Math.max(16, Math.min(o.right - r.right, W - 16 - panel.offsetWidth))}px`;
     };
     const open = o => {
       panel.hidden = !o;
-      if (o) { place(); if (innerWidth <= 860) { fold(true); select(null); } }
+      if (o) { place(); if (vw() <= 860) { fold(true); select(null); } }
       showFilter();
     };
     ftog.addEventListener('click', () => open(panel.hidden), sig);
@@ -476,21 +487,32 @@
   }
 
   // Where an item sits on screen, for a test or shot.js to click it.
-  Mock.sizeAt = id => { const p = layout.find(q => q.it && q.it.id === id); return p && { x: view.x + (p.x + p.w / 2) * view.s, y: view.y + p.cy * view.s }; };
+  Mock.sizeAt = id => { const p = layout.find(q => q.it && q.it.id === id), o = org(); return p && { x: o.left + view.x + (p.x + p.w / 2) * view.s, y: o.top + view.y + p.cy * view.s }; };
 
   // One compact line per change, so the whole list fits in as few sends as it can.
-  Mock.picks = () => items.filter(i => i.k !== 1)
+  const lines = () => items.filter(i => i.k !== 1)
     .map(i => `${i.id} ${i.name}${i.use ? ` · ${i.use}` : ''}: ${i.len.toFixed(1)} → ${(i.len * i.k).toFixed(1)} ${U} (×${i.k.toFixed(2)})`)
     .join('\n');
+  // The lineup page's picks are its changes; a page with the lineup in a question keeps its own picks, the changes
+  // following them under SIZES as a cost chart's do.
+  if (Q) Mock.extras.push(() => { const t = lines(); return t && `SIZES\n${t}`; });
+  else Mock.picks = lines;
 
   // On the board the sizes travel with the draft and the sent round (README: Hosted pages).
   Mock.hostPart('sizes', {
     label: 'SIZES',
     get: () => Object.fromEntries(items.filter(i => i.k !== 1).map(i => [sid(i), i.k])),
-    set: o => { items.forEach(i => { const k = Number(o && o[sid(i)]); i.k = k > 0 ? clampK(k) : 1; }); rebase(); save(); relayout(); if (sel) fill(); draw(); Mock.refresh(); },
+    set: o => { items.forEach(i => { const k = Number(o && o[sid(i)]); i.k = k > 0 ? clampK(k) : 1; }); rebase(); save(); relayout(); if (sel) fill(); draw(); refresh(); },
     said: () => { const n = items.filter(i => i.k !== 1).length; return n ? `${n} size change${n > 1 ? 's' : ''}` : ''; },
   });
   addEventListener('resize', () => { size(); draw(); }, sig);
+  // A box in a question is 0 wide while its question is folded: it fits again the first time it opens wide.
+  if (Q) {
+    let w0 = cv.clientWidth;
+    const ro = new ResizeObserver(() => { const w = cv.clientWidth; size(); if (w && !w0) fit(); else draw(); w0 = w; });
+    ro.observe(cv);
+    run.signal.addEventListener('abort', () => ro.disconnect());
+  }
   showFilter(); size(); relayout(); fit();
-  Mock.refresh();
+  refresh();
 })();

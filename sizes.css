@@ -1,7 +1,8 @@
 /* The size lineup (sizes.html): one full-screen canvas, the view bar on top, the dock for the
-   picked item bottom left, the size changes (the kit's .picks) bottom right. */
-html, body { height: 100%; }
-body { overflow: hidden; }
+   picked item bottom left, the size changes (the kit's .picks) bottom right. In a question (.szq,
+   q.tool(p.sizes(...))) the same parts sit in a box of the page, its changes panel .szpicks. */
+html:not(:has(.szq)), body:not(:has(.szq)) { height: 100%; }
+body:not(:has(.szq)) { overflow: hidden; }
 #sky { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 #sky.drag { cursor: grabbing; }
 .stop { position: fixed; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + 10px); left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; justify-content: space-between; pointer-events: none; }
@@ -24,11 +25,11 @@ body { overflow: hidden; }
 #slen { width: 84px; font: 13px var(--k-data); color: var(--k-ink); background: #0b0816; border: 1px solid var(--k-line); border-radius: 6px; padding: 5px 6px; }
 #snums { display: flex; flex-wrap: wrap; gap: 4px 14px; font: 600 10.5px var(--k-data); letter-spacing: 1px; color: var(--k-dim); }
 #snums b { color: var(--k-ink); }
-.picks.sfloat { right: max(16px, env(safe-area-inset-right, 0px)); width: min(400px, calc(100% - 32px)); max-height: calc(100vh - 120px); overflow: auto; }
-.picks.sfloat pre { max-height: 150px; overflow: auto; }
-.picks.sfloat pre:empty::before { content: "No changes yet. Click an item and drag its size bar."; color: var(--k-dim); }
-.picks.sfloat .shide { justify-self: end; }
-.picks.min > :not(.srow) { display: none; }
+.picks.sfloat, .szpicks.sfloat { right: max(16px, env(safe-area-inset-right, 0px)); width: min(400px, calc(100% - 32px)); max-height: calc(100vh - 120px); overflow: auto; }
+.picks.sfloat pre, .szpicks.sfloat pre { max-height: 150px; overflow: auto; }
+.picks.sfloat pre:empty::before, .szpicks.sfloat pre:empty::before { content: "No changes yet. Click an item and drag its size bar."; color: var(--k-dim); }
+.picks.sfloat .shide, .szpicks.sfloat .shide { justify-self: end; }
+.picks.min > :not(.srow), .szpicks.min > :not(.srow) { display: none; }
 .sfpop { position: fixed; z-index: 5; width: min(380px, calc(100vw - 32px)); max-height: min(60vh, 460px); overflow: auto; display: grid; gap: 8px; padding: 10px; background: var(--k-panel); border: 1px solid var(--k-line2); border-radius: 8px; box-shadow: 0 10px 40px #000a; }
 .sfpop[hidden] { display: none; }
 .sftabs { display: flex; gap: 2px; border-bottom: 1px solid var(--k-line); }
@@ -54,6 +55,21 @@ body { overflow: hidden; }
   .szoom .kbtn, .szoom .tog { padding: 6px 8px; }
   .szoom output { min-width: 0; }
   #sdock { bottom: calc(env(safe-area-inset-bottom, 0px) + 64px); }
-  .picks.sfloat { left: max(16px, env(safe-area-inset-left, 0px)); width: auto; }
+  .picks.sfloat, .szpicks.sfloat { left: max(16px, env(safe-area-inset-left, 0px)); width: auto; }
   .sbrand p { display: none; }
+}
+/* In a question: a box as wide as the question, the bars and panels inside its edges. */
+.szq { position: relative; height: min(72vh, 620px); min-height: 400px; overflow: hidden; border: 1px solid var(--k-line); border-radius: 10px; background: var(--k-page); }
+.szq #sky { position: absolute; }
+.szq .stop { position: absolute; top: 10px; left: 12px; right: 12px; }
+.szq .sbrand h3 { margin: 0; font-size: 13px; letter-spacing: 3px; }
+.szq .shead h2 { font: 700 15px/1.2 var(--k-ui); letter-spacing: .5px; color: #fff; text-transform: none; }
+.szq .szpicks h3 { margin: 0; font: 600 12.5px var(--k-data); letter-spacing: 1.5px; color: var(--k-gold); }
+.szq .sfloat { position: absolute; bottom: 12px; }
+.szq #sdock { left: 12px; }
+.szq .szpicks.sfloat { right: 12px; max-height: calc(100% - 120px); }
+.szq .sfpop { position: absolute; }
+@media (max-width: 860px) {
+  .szq #sdock { bottom: 64px; }
+  .szq .szpicks.sfloat { left: 12px; }
 }
