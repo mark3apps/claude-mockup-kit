@@ -946,7 +946,8 @@
     const parts = {};
     Object.entries(hostParts).forEach(([n, pt]) => {
       parts[n] = pt.get();
-      if (!pt.label) return;
+      // A tool open in a question (q.tool()) counts and says its line with that question, not beside it.
+      if (!pt.label || document.querySelector(`.kqtool[data-qpart="${CSS.escape(n)}"]`)?.closest('.kqb[data-q]')) return;
       const w = pt.said ? pt.said() : '';
       total++; if (w) picked++;
       line.push(`${pt.label} ${w || 'not changed yet'}`);
@@ -1408,12 +1409,14 @@
     return box;
   }
   // The button the page lights from his picks (Mark's J4 picks, r1044): ideation with an option picked lights ANSWER
-  // (with a note too), with none IDEATE MORE; polishing lights BUILD, or POLISH MORE with a note on the question.
+  // (with a note too), with none IDEATE MORE, which a pick inside it (a row, toggle, slider) then rides with: the board
+  // refuses ANSWER with no option picked, so the whole round would not send; polishing lights BUILD, or POLISH MORE
+  // with a note on the question.
   function qSug(id) {
     const q = qs[id];
     if (!q) return null;
     if (q.reopen) return q.state === 'finalized' ? 'polish' : 'ideate';
-    if (q.state === 'ideation') return q.picked.length || q.inner ? 'answer' : 'ideate';
+    if (q.state === 'ideation') return q.picked.length ? 'answer' : 'ideate';
     const b = qBlock(id), parts = b ? qParted(b) : [];
     if (q.state === 'polishing' && parts.length) {
       if (qChange(b, q).length) return 'polish';
@@ -1491,6 +1494,7 @@
       x.classList.toggle('on', solid); x.classList.toggle('sug', dashed);
       x.setAttribute('aria-pressed', String(solid || dashed));
       if (k === 'build') { x.disabled = chg.length > 0; x.classList.toggle('qoff', chg.length > 0); }
+      if (k === 'answer') { const off = q.state === 'ideation' && !q.picked.length; x.disabled = off; x.classList.toggle('qoff', off); x.title = off ? 'Pick an option to answer with' : ''; }
     });
     const out = [];
     if (parts.length && !q.back && !q.close) {
@@ -1617,9 +1621,10 @@
     if (!btn) return '';
     const word = qBtnWord(q.state, btn);
     if (q.reopen) return `reopen ${word}`;
-    if (q.state === 'ideation') return [q.picked.length ? `${word} ${q.picked.join(', ')}` : word, ...(btn === 'answer' ? qFiner(b, q) : [])].join('; ');
+    const tools = qTools(b).map(n => hostParts[n]?.said?.() || '').filter(Boolean);
+    if (q.state === 'ideation') return [q.picked.length ? `${word} ${q.picked.join(', ')}` : word, ...(btn === 'answer' ? qFiner(b, q) : []), ...tools].join('; ');
     if (btn === 'ideate') return word;
-    return [`${word} ${q.ans}`, ...qFiner(b, q)].join('; ');
+    return [`${word} ${q.ans}`, ...qFiner(b, q), ...tools].join('; ');
   }
   const qLines = () => qLive().map(b => `${b.dataset.q} ${qTitle(b)}: ${qSay(b.dataset.q) || 'not answered yet'}`);
   function qState() {
@@ -1636,6 +1641,10 @@
         tools.forEach(n => { const pt = hostParts[n]; if (!pt) return; out.parts[n] = pt.get(); out.said[n] = pt.said ? pt.said() || '' : ''; });
       }
       if (q.verd && qParted(b).length) out.verdicts = { ...q.verd };
+      // The labels of items inside the block (an item(), a note, a cost chart with item=), so the board files his notes
+      // on them under this question; its own options (idea tiles) it knows already, so a page without such items sends as before.
+      const items = [...new Set($$('[data-item]', b).filter(it => it !== b && it.dataset.item && !it.classList.contains('kidea')).map(it => it.dataset.item))];
+      if (items.length) out.items = items;
       if (btn) out.lit = q.press ? 'pressed' : 'suggested';
       if (q.back) out.back = { text: qWords(id, 'back') };
       if (q.close) out.close = { text: qWords(id, 'close'), ...(q.sug ? { suggested: true } : {}) };
@@ -1650,6 +1659,7 @@
     const q = qs[id], b0 = qBlock(id);
     if (q && touch && !q.touched) q.touched = true;
     if (q && q.press === 'build' && b0 && qChange(b0, q).length) q.press = null;
+    if (q && q.press === 'answer' && q.state === 'ideation' && !q.picked.length) q.press = null;
     qArmed = false;
     qDraw(id); qBarDraw();
     if (q) qFollow(id);
@@ -1664,11 +1674,11 @@
   }
   // A pick on anything else inside an open question (a choice row, a toggle, a verdict, a stage action, a part such as
   // a mixer, a cost chart or a number panel) answers it as much as a pick on its own options (r1112, research r1096:
-  // those picks left the question untouched, so no button lit and it never counted). Ideation then lights ANSWER.
+  // those picks left the question untouched, so no button lit and it never counted). Ideation lights ANSWER only once an
+  // option is picked: the board refuses ANSWER with none.
   function qInner(id) {
     const q = qs[id];
     if (!q || !(q.state === 'ideation' || q.state === 'polishing')) return;
-    q.inner = true;
     qChanged(id);
   }
   // A part hands its changes only to Mock.refresh, with no element: the question it is in is the one his last press,
@@ -1696,7 +1706,7 @@
     const q = qs[b.dataset.q], c = x.closest('.seg[data-qc]').dataset.qc, k = x.dataset.qo;
     if (!q || !(q.state === 'polishing' || q.state === 'ideation')) return;
     if (q.state === 'polishing' && c === 'answer') q.ans = k;
-    else if (c !== 'answer') { q.ch[c] = k; if (q.state === 'ideation') q.inner = true; }
+    else if (c !== 'answer') q.ch[c] = k;
     // The options row (r1105): a press shows that option on the stage and picks or unpicks it; TODAY only shows.
     else {
       if (k !== 'today') q.picked = q.picked.includes(k) ? q.picked.filter(v => v !== k) : qOpts(b).filter(v => v === k || q.picked.includes(v));
@@ -1704,7 +1714,7 @@
     }
     qChanged(b.dataset.q); fit();
   }
-  // A toggle, a slider, a part's Keep / Change / Drop: the answer's own (they touch it, ideation lights ANSWER); a
+  // A toggle, a slider, a part's Keep / Change / Drop: the answer's own (they touch it); a
   // LOOKING AT setter changes only what is shown and touches nothing (coordinator r1077, q222).
   function qFinerPress(b, x) {
     const id = b.dataset.q, q = qs[id];
@@ -1713,7 +1723,6 @@
     else if (x.matches('.seg[data-qverd] [data-v]')) { const k = x.closest('.seg').dataset.qverd; if (q.verd[k] === x.dataset.v) delete q.verd[k]; else q.verd[k] = x.dataset.v; }
     else if (x.matches('.seg[data-qv] [data-qvo]')) { q.view[x.closest('.seg').dataset.qv] = x.dataset.qvo; qChanged(id, false); return true; }
     else return false;
-    if (q.state === 'ideation') q.inner = true;
     qChanged(id); fit();
     return true;
   }
@@ -1892,7 +1901,6 @@
       const r = e.target.closest?.('.kqrange[data-qr]'), rb = r && r.closest('.kqb[data-q]'), rq = rb && qs[rb.dataset.q];
       if (rq && rq.val) {
         rq.val[r.dataset.qr] = Number(e.target.value);
-        if (rq.state === 'ideation') rq.inner = true;
         return qChanged(rb.dataset.q);
       }
       const k = e.target.dataset && e.target.dataset.note;
@@ -1920,8 +1928,6 @@
       if (!q) return;
       if (r.new === true) qNew(b.dataset.q);
       if (q.state === 'ideation' && Array.isArray(r.picked)) q.picked = qOpts(b).filter(k => r.picked.includes(k));
-      // ANSWER suggested with no option picked came from a pick inside it (qInner), which nothing else records.
-      if (q.state === 'ideation' && ('btn' in r || 'lit' in r)) q.inner = r.btn === 'answer' && r.lit === 'suggested' && !q.picked.length;
       if (q.state === 'polishing') {
         const p = Array.isArray(r.picked) ? r.picked[0] : null;
         if (p && b.querySelector(`.seg[data-qc="answer"] [data-qo="${CSS.escape(p)}"]`)) q.ans = p;

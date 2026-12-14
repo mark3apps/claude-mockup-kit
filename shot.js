@@ -257,13 +257,13 @@ async function questionErrors(f, p) {
 }
 
 // A pick inside an open question that is not one of its own options (a choice row, a toggle, a verdict; a part such as
-// a mixer, which reports only through Mock.refresh) touches it as its options do: ideation lights ANSWER dashed,
-// polishing BUILD, and hosted it reaches the shell as touched with that button suggested. Runs first, on untouched
+// a mixer, which reports only through Mock.refresh) touches it as its options do: ideation keeps IDEATE MORE dashed
+// and ANSWER unpressable until an option is picked (the board refuses ANSWER with none), polishing lights BUILD, and hosted it reaches the shell as touched with that button suggested. Runs first, on untouched
 // questions.
 async function innerPickErrors(f, p, last) {
   const errs = [];
   const lit = q => f.evaluate(x => [...document.querySelectorAll(`.kqb[data-q="${x}"] > .kqrow [data-qbtn]`)].filter(b => b.classList.contains('sug') || b.classList.contains('on')).map(b => b.dataset.qbtn).join(' '), q);
-  const want = st => st === 'ideation' ? 'answer' : 'build';
+  const want = st => st === 'ideation' ? 'ideate' : 'build';
   const shell = async (q, k, how) => {
     if (!p) return;
     const m = ((await last('state'))?.questions || []).find(x => x.id === q);
@@ -280,7 +280,8 @@ async function innerPickErrors(f, p, last) {
     const [q, st] = pick, was = await lit(q);
     await f.click('[data-shot-inner]'); await f.waitForTimeout(200);
     const now = await lit(q);
-    if (now !== want(st) || was === now) errs.push(`a picker inside ${q} did not light ${want(st).toUpperCase()} dashed (${was || 'none'} → ${now || 'none'})`);
+    if (st === 'ideation' && !await f.evaluate(x => document.querySelector(`.kqb[data-q="${x}"] > .kqrow [data-qbtn="answer"]`).disabled, q)) errs.push(`${q}: ANSWER can be pressed with no option picked`);
+    if (now !== want(st) || (was === now && st !== 'ideation')) errs.push(`a picker inside ${q} did not light ${want(st).toUpperCase()} dashed (${was || 'none'} → ${now || 'none'})`);
     if (await f.evaluate(x => document.querySelector(`.kqb[data-q="${x}"]`).classList.contains('kqtick'), q)) errs.push(`a picker inside ${q} folded it: only a press folds`);
     await shell(q, want(st), 'a picker');
   }
@@ -505,9 +506,12 @@ async function foldErrors(f, q, btn, word) {
   const got = await f.evaluate(s => {
     const b = document.querySelector(s), l = b.querySelector(':scope > .qtick'), r = l && l.getBoundingClientRect();
     return { fold: b.classList.contains('kqtick'), word: l?.querySelector('.w')?.textContent, ans: l?.querySelector('.ans')?.textContent,
-      shown: !!r && r.height > 0 && r.height < 60, row: !!b.querySelector(':scope > .kqrow').getClientRects().length, h: b.style.height };
+      shown: !!r && r.height > 0 && r.height < 60, row: !!b.querySelector(':scope > .kqrow').getClientRects().length, h: b.style.height,
+      // The block holds its line: a rule for another .kqtick (a slider's today mark once had the name) pinned it at 7 px,
+      // and on a phone the wrapped lines ran over each other.
+      held: !!r && b.getBoundingClientRect().height >= r.height - 1 };
   }, sel);
-  if (!got.fold || !got.shown || got.row || got.word !== word || !got.ans || got.h) errs.push(`pressing ${word} on ${q} did not fold it to its line (${JSON.stringify(got)})`);
+  if (!got.fold || !got.shown || got.row || got.word !== word || !got.ans || got.h || !got.held) errs.push(`pressing ${word} on ${q} did not fold it to its line (${JSON.stringify(got)})`);
   const next = await f.evaluate(s => {
     const b = document.querySelector(s), open = [...document.querySelectorAll('.kqb[data-q]:not(.kqsent):not(.kqtick)')].filter(x => x.querySelector(':scope > .kqrow [data-qbtn]') && !x.querySelector(':scope > .kqrow [data-qbtn].on') && !x.classList.contains('kqback') && !x.classList.contains('kqclose'));
     const n = open.find(x => b.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING) || open[0], se = document.scrollingElement;
