@@ -732,8 +732,8 @@ class Page:
                 el('button', n, type='button', data_qo=o, aria_pressed=str(o == c['picked']).lower())
                 for o, n in c['options']], cls='seg kqseg', data_qc=c['id'], data_qtitle=c['title']), cls='kqch')
                 for c in chs]
-            q['view'] = el('div', cls='kqprevs')
-            sec.add(el('div', el('div', q['view'], el('p', cls='kqshow'), cls='kqview'),
+            q['prevs'] = el('div', cls='kqprevs')
+            sec.add(el('div', el('div', q['prevs'], el('p', cls='kqshow'), cls='kqview'),
                        el('div', box, *rows, cls='kqchs'), cls='kqside'))
         self.items_.append((id, title))
         self.qs_.append(q)
@@ -765,7 +765,7 @@ class Page:
         else:
             raise SystemExit(f'preview of {q["id"]}: a shot, or ui markup over a screen')
         q['previews'] += 1
-        return q['view'].add(el('div', node, el('span', cap, cls='real'), cls='kqprev', data_qwhen=' '.join(cond)))
+        return q['prevs'].add(el('div', node, el('span', cap, cls='real'), cls='kqprev', data_qwhen=' '.join(cond)))
 
     def _questions(self):
         """Once, before the page is drawn: the state chips over the first question, Add a question after the last,
