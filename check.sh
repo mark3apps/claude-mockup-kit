@@ -32,12 +32,17 @@ cp examples/components/clips/lap.mp4 "$OUT/questions-assets/shots/b2-2.mp4"
 # Each render and film carries the capture record the capture step would write beside it (README: Questions), so its stamp shows.
 python3 -c "import hashlib, json, pathlib; [pathlib.Path(f'$OUT/questions-assets/shots/{k}.real.json').write_text(json.dumps({'kind': kind, 'sha256': hashlib.sha256(pathlib.Path(f'$OUT/questions-assets/shots/{k}').read_bytes()).hexdigest(), 'by': 'check.sh stand-in', 't': 0})) for k, kind in (('b1-1.png', 'game-render'), ('b1-2.png', 'game-render'), ('b2-1.png', 'game-render'), ('b2-2.mp4', 'game-film'))]"
 
+# The report starter shows one picture: a plain stand-in.
+mkdir -p "$OUT/report-assets/shots"
+python3 -c "from PIL import Image; Image.new('RGB', (1440, 600), (10, 12, 30)).save('$OUT/report-assets/shots/a.png')"
+
 # name, make script, the folder its pictures and files are read from
 pages=(
   "template template.py $OUT/template-assets"
   "ideas ideas.py $OUT/ideas-assets"
   "polish polish.py $OUT/polish-assets"
   "questions questions.py $OUT/questions-assets"
+  "report report.py $OUT/report-assets"
   "webapp webapp.py $KIT"
   "costs costs.py $KIT"
   "perf perf.py $KIT/examples/perf"
@@ -45,6 +50,7 @@ pages=(
   "pitch examples/pitch/make.py $KIT/examples/pitch"
   "components examples/components/make.py $KIT/examples/components"
   "mixer examples/mixer/make.py $KIT/examples/mixer"
+  "report-sample examples/report/make.py $KIT/examples/report"
 )
 fail=0
 for row in "${pages[@]}"; do
@@ -52,7 +58,8 @@ for row in "${pages[@]}"; do
   src="$OUT/$name.html"
   (cd "$assets" && python3 "$KIT/$make" --out "$src" >/dev/null && python3 "$KIT/$make" --hosted "$OUT/$name-hosted" >/dev/null)
   python3 build.py "$src" --assets "$assets" --out "$OUT/$name.built.html" >/dev/null
-  python3 hosted.py "$OUT/$name-hosted/content.html" "$OUT/$name-hosted/frame.html"
+  # Framed as the board frames it, under a <base> (shot.js serves the frame's folder at /), so a link that would follow it fails.
+  python3 hosted.py "$OUT/$name-hosted/content.html" "$OUT/$name-hosted/frame.html" --base /
   for mode in standalone hosted; do
     if [ $mode = standalone ]; then args=("$OUT/$name.built.html" "$OUT/$name"); else args=(--hosted "$OUT/$name-hosted/frame.html" "$OUT/$name-hosted"); fi
     if node shot.js "${args[@]}" >"$OUT/$name-$mode.log" 2>&1 && tail -1 "$OUT/$name-$mode.log" | grep -q '^no errors'; then
@@ -64,7 +71,7 @@ for row in "${pages[@]}"; do
 done
 
 # The .html starters are generated from the .py ones (python3 template.py --out template.html, ...).
-for s in template perf sizes costs ideas polish questions webapp; do
+for s in template perf sizes costs ideas polish questions report webapp; do
   if ! (python3 "$s.py" --out "$OUT/$s.fresh.html" >/dev/null && cmp -s "$OUT/$s.fresh.html" "$s.html"); then
     echo "FAIL  $s.html is not what $s.py writes: python3 $s.py --out $s.html"; fail=1
   fi

@@ -224,6 +224,61 @@ async function questionErrors(f, p) {
 
 // Every clip pagekit's sounds() and videos() named loads (Mock.sound.check, Mock.video.check): a clip the frame's CSP
 // or the server refuses is silent or blank.
+// A report (README: Reports): its #mock-report block names every section in order with what changed, the counts in it
+// match the page, it has no picks, its contents list scrolls each section to the top without leaving the page (hosted,
+// the frame's <base> would load another page for a plain #s2 link), and an address naming a section goes to it.
+async function reportErrors(f) {
+  const got = await f.evaluate(() => {
+    const blk = document.getElementById('mock-report');
+    if (!document.querySelector('.krp')) return blk ? { errs: ['a #mock-report block on a page that is not a report'] } : null;
+    const errs = [];
+    let r = null;
+    try { r = JSON.parse(blk.textContent); } catch (e) { return { errs: [`no readable #mock-report block (${e.message})`] }; }
+    if (r.v !== 1) errs.push(`#mock-report v ${r.v}, not 1`);
+    const secs = [...document.querySelectorAll('section.krps')];
+    const named = secs.map((s, i) => [s.id, s.querySelector('h2').textContent.replace(/^\d+/, '').trim(), s.classList.contains('krpchg')]);
+    if (secs.length !== (r.sections || []).length) errs.push(`#mock-report lists ${(r.sections || []).length} sections, the page has ${secs.length}`);
+    named.forEach(([id, t, ch], i) => {
+      const b = (r.sections || [])[i] || {};
+      if (id !== `s${i + 1}` || b.id !== id) errs.push(`section ${i + 1} is #${id}, the block says ${b.id}`);
+      if (b.title !== t) errs.push(`section ${id} is "${t}", the block says "${b.title}"`);
+      if (!!b.changed !== ch) errs.push(`section ${id} ${ch ? 'is' : 'is not'} marked changed, the block says ${b.changed}`);
+      if (ch && !secs[i].querySelector('.krpct')?.textContent.includes(`CHANGED IN REV ${r.rev}`)) errs.push(`changed section ${id} has no CHANGED IN REV ${r.rev}`);
+    });
+    const toc = [...document.querySelectorAll('.krptoc a[data-rpgo]')].map(a => a.dataset.rpgo);
+    if (toc.join(' ') !== named.map(n => n[0]).join(' ')) errs.push(`the contents list ${toc.join(' ')}, the sections are ${named.map(n => n[0]).join(' ')}`);
+    const n = { pictures: document.querySelectorAll('.krp img').length, clips: document.querySelectorAll('.krp [data-video], .krp .flip').length,
+      sounds: document.querySelectorAll('.krp .ksound').length, tables: document.querySelectorAll('.krp table').length,
+      charts: document.querySelectorAll('.krp .bars, .krp .costchart').length };
+    for (const k in n) if ((r.has || {})[k] !== n[k]) errs.push(`#mock-report has ${(r.has || {})[k]} ${k}, the page ${n[k]}`);
+    if (!(r.words > 0)) errs.push('#mock-report counts no words');
+    if (!(r.summary || []).length) errs.push('a report with no summary lines');
+    if (document.querySelector('[data-item], .picks')) errs.push('a report with picks or items on it');
+    return { errs, ids: toc };
+  });
+  if (!got) return [];
+  const errs = got.errs;
+  const href = await f.evaluate(() => location.href);
+  for (const id of got.ids || []) {
+    await f.click(`.krptoc a[data-rpgo="${id}"]`);
+    await f.waitForTimeout(150);
+    const at = await f.evaluate(i => ({ href: location.href, top: document.getElementById(i)?.getBoundingClientRect().top,
+      bottom: innerHeight + scrollY >= document.documentElement.scrollHeight - 2 }), id);
+    if (at.href !== href) { errs.push(`the contents' ${id} left the page for ${at.href}`); break; }
+    if (!(at.top >= -2 && at.top < 60) && !at.bottom) errs.push(`the contents' ${id} left #${id} at ${Math.round(at.top)} px`);
+  }
+  const last = (got.ids || []).slice(-1)[0];
+  if (last) {
+    await f.evaluate(() => scrollTo(0, 0));
+    await f.evaluate(i => { location.hash = i; }, last);
+    await f.waitForTimeout(200);
+    const y = await f.evaluate(() => scrollY);
+    if (!(y > 0)) errs.push(`the address #${last} did not go to its section`);
+    await f.evaluate(() => { history.replaceState(null, '', location.pathname + location.search); scrollTo(0, 0); }).catch(() => {});
+  }
+  return errs;
+}
+
 async function clipErrors(f) {
   return (await f.evaluate(() => Promise.all([...Mock.sound.names().map(n => Mock.sound.check(n)),
     ...Mock.video.names().map(n => Mock.video.check(n))]))).filter(Boolean);
@@ -287,6 +342,7 @@ async function hosted(frameDoc, out, settle) {
       errs.push(...ph.errs.map(e => `panel: ${e}`));
       if (ready && (ready.phase || null) !== ph.phase) errs.push(`ready says phase ${ready.phase}, the page is ${ph.phase}`);
       errs.push(...(await questionErrors(f, p)).map(e => `panel: ${e}`));
+      errs.push(...(await reportErrors(f)).map(e => `panel: ${e}`));
       const backBtn = await f.$('[data-back]');
       if (backBtn) {
         await backBtn.click(); await p.waitForTimeout(150);
@@ -445,11 +501,12 @@ async function hosted(frameDoc, out, settle) {
   p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   // A file: URL built from the operator's own argument, so the page can only be a local file.
   await p.goto(url.pathToFileURL(path.resolve(page)).href); // nosemgrep: playwright-goto-injection
-  await p.waitForFunction(() => window.Mock && document.querySelector('[aria-pressed], .picks [data-copy]'));
+  await p.waitForFunction(() => window.Mock && document.querySelector('[aria-pressed], .picks [data-copy], .krp'));
   await p.waitForTimeout(settle);
   errs.push(...await clipErrors(p.mainFrame()));
   errs.push(...(await phaseErrors(p.mainFrame())).errs);
   errs.push(...await questionErrors(p.mainFrame(), null));
+  errs.push(...await reportErrors(p.mainFrame()));
   errs.push(...await pitchErrors(p.mainFrame(), 'desktop'));
   await p.evaluate(() => scrollTo(0, 0));
 
@@ -509,7 +566,9 @@ async function hosted(frameDoc, out, settle) {
   await p.screenshot({ path: path.join(out, 'page.png'), fullPage: true });
   // The general-notes box: what is typed there closes the copy text, so "none of these" reaches the reader.
   const gen = await p.$('[data-general][data-item] textarea[data-general-text]');
-  if (!gen) errs.push('no general-notes box (pagekit puts one on every page)');
+  const report = !!(await p.$('.krp'));  // a report is read, not picked: no general-notes box (README: Reports)
+  if (report) { if (gen) errs.push('a report with a general-notes box'); }
+  else if (!gen) errs.push('no general-notes box (pagekit puts one on every page)');
   else if (await gen.isVisible()) {
     await gen.fill(''); await gen.type('None of these');
     const said = await p.evaluate(() => Mock.text());

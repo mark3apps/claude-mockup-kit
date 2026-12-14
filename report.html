@@ -1,0 +1,17 @@
+<meta charset="utf-8">
+<title>Why the dock light flickers</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="mock-round" content="1">
+<style>
+@@KIT_CSS@@
+@@REPORT_CSS@@
+</style>
+
+<div class="page krp"><header class="krph"><p class="krpkk"><b>REPORT</b><small>1 min read · 1 picture · 1 table · 1 chart</small></p><h1>Why the dock light flickers</h1><p class="krpfrom">From Fix the dock light · found while testing</p></header><section class="krpsum"><h4>Summary</h4><ul><li>The dock light flickers when two ships wait at one dock.</li><li>Cause: each ship turns the light on and off for itself, so the second one <b>undoes</b> the first.</li><li>Fix: the dock counts the ships waiting and lights while any is.</li></ul></section><nav class="krptoc"><h4>Contents</h4><ol><li><a href="#s1" data-rpgo="s1"><i>1</i>What happens</a></li><li><a href="#s2" data-rpgo="s2"><i>2</i>Why</a></li><li><a href="#s3" data-rpgo="s3"><i>3</i>The fix</a></li></ol></nav><section id="s1" class="krps"><h2><i>1</i>What happens</h2><div class="krpin"><p class="ktext">Bring two ships to one dock. As the second lines up, the light blinks off and on every frame until one docks.</p><figure class="kfig"><img alt="Today." src="@@IMG:shots/a.png|w=720@@"><figcaption><b>Today.</b> Two ships waiting; the light is off in this frame.</figcaption></figure></div></section><section id="s2" class="krps"><h2><i>2</i>Why</h2><div class="krpin"><ul class="ktext"><li>Each ship sets the light on when it lines up and off when it is not lined up.</li><li>With two ships, one sets it on and the other sets it off in the same frame.</li></ul><table class="stats"><thead><tr><th>Ships waiting</th><th>Frames lit</th><th>Frames dark</th></tr></thead><tbody><tr><th>one</th><td>60</td><td>0</td></tr><tr><th>two</th><td>31</td><td>29</td></tr></tbody></table></div></section><section id="s3" class="krps"><h2><i>3</i>The fix</h2><div class="krpin"><p class="ktext">The dock keeps a count of the ships lined up, and the light is on while the count is above zero.</p><div class="bars good"><h5>Dark frames a second, two ships waiting</h5><div class="row"><span>before</span><div class="bar"><i style="--v:100%"></i></div><b>29 dark</b></div><div class="row"><span>after</span><div class="bar"><i style="--v:0%"></i></div><b>0 dark</b></div></div></div></section><script type="application/json" id="mock-report">{"v": 1, "title": "Why the dock light flickers", "rev": 1, "summary": ["The dock light flickers when two ships wait at one dock.", "Cause: each ship turns the light on and off for itself, so the second one undoes the first.", "Fix: the dock counts the ships waiting and lights while any is."], "words": 164, "has": {"pictures": 1, "clips": 0, "sounds": 0, "tables": 1, "charts": 1}, "sections": [{"id": "s1", "title": "What happens", "changed": null}, {"id": "s2", "title": "Why", "changed": null}, {"id": "s3", "title": "The fix", "changed": null}]}</script></div>
+
+<script>
+@@KIT_JS@@
+</script>
+<script>
+@@REPORT_JS@@
+</script>

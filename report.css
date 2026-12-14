@@ -1,0 +1,95 @@
+/* A report (pagekit's Page(kind='report'), README: Reports): a write-up read in the board's card pop-up, beside the
+   card's chat. In the board's own dark palette and type, not the kit's game palette, so it reads as part of the board;
+   its colour is the board's report blue (--rp). One column at the pop-up's reading width. */
+:root {
+  --rp: #7dd3fc; --rp-on: #06202e;
+  --rp-bg: #0b0f16; --rp-lane: #121925; --rp-card: #182132; --rp-fg: #e6ebf3; --rp-muted: #93a0b5; --rp-line: #263247;
+  --rp-done: #4ade80; --rp-mark: #fb923c;
+  --rp-display: "Oxanium", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --rp-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --rp-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+html, body { background: var(--rp-bg); }
+body { color: var(--rp-fg); font: 15px/1.6 var(--rp-body); }
+/* :root and !important outrank the kit's hosted page rules (a 2,400 px page, its h1's letter spacing). */
+:root .page.krp { max-width: 768px !important; display: block; padding: 26px 24px 60px; }
+.krp > * + * { margin-top: 0; }
+
+.krph .krpkk { margin: 0; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.krph .krpkk b { font: 700 10.5px/1 var(--rp-display); letter-spacing: .14em; color: var(--rp); }
+.krph .krpkk small { font: 500 11px var(--rp-mono); color: var(--rp-muted); }
+:root .page.krp h1:not(.stage *) { margin: 10px 0 6px; font: 700 27px/1.2 var(--rp-display); letter-spacing: .01em; color: var(--rp-fg); text-wrap: balance; }
+.krph .krpfrom { margin: 0 0 16px; font: 500 12.5px var(--rp-body); color: var(--rp-muted); }
+
+.krpsum { border: 1px solid color-mix(in srgb, var(--rp) 40%, var(--rp-line)); background: color-mix(in srgb, var(--rp) 7%, var(--rp-card));
+  border-radius: 10px; padding: 13px 16px 12px; margin: 0 0 18px; }
+.krpsum h4, .krptoc h4 { margin: 0 0 7px; font: 700 10px/1 var(--rp-display); letter-spacing: .13em; text-transform: uppercase; color: var(--rp); }
+.krpsum ul { margin: 0; padding-left: 18px; } .krpsum li { margin: 3px 0; font-size: 14.5px; line-height: 1.5; }
+.krp b { font-weight: 600; } .krpsum b { color: var(--rp); }
+
+.krptoc { margin: 0 0 22px; }
+.krptoc h4 { color: var(--rp-muted); }
+.krptoc ol { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.krptoc a { display: flex; gap: 6px; align-items: center; font: 500 12.5px/1.2 var(--rp-body); padding: 6px 10px; border-radius: 99px;
+  border: 1px solid var(--rp-line); background: var(--rp-card); color: var(--rp-muted); text-decoration: none; }
+.krptoc a:hover { color: var(--rp-fg); }
+.krptoc a i { font: 600 11px var(--rp-mono); font-style: normal; color: var(--rp); }
+.krptoc li.on a { color: var(--rp-fg); border-color: color-mix(in srgb, var(--rp) 55%, var(--rp-line)); }
+.krptoc a em { font: 700 9px/1 var(--rp-display); font-style: normal; letter-spacing: .08em; color: var(--rp-done); }
+
+.krps { margin: 0 0 26px; scroll-margin-top: 14px; }
+.page.krp .krps > h2 { margin: 0 0 8px; font: 700 18px/1.25 var(--rp-display); letter-spacing: 0; color: var(--rp-fg); display: flex; gap: 10px; align-items: baseline; }
+.krps > h2 i { font: 600 12px var(--rp-mono); font-style: normal; color: var(--rp); }
+/* A section the revision changed: the green bar down its body and what changed over it (shots/pop-talk.png). */
+.krps.krpchg > .krpin { box-shadow: -3px 0 0 0 var(--rp-done); padding-left: 12px; margin-left: -12px; }
+.krpct { margin: 0; font: 500 13px/1.45 var(--rp-body); color: var(--rp-muted); }
+.krpct b { display: block; margin: 0 0 2px; font: 700 9px/1 var(--rp-display); letter-spacing: .1em; color: var(--rp-done); }
+
+.krp .ktext { margin: 0; } .krp ul.ktext { padding-left: 20px; } .krp ul.ktext li { margin: 4px 0; }
+.krp .kfig { margin: 0; }
+.krp .kfig img, .krp .kfig video { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--rp-line); background: #05070c; }
+.krp .kfig figcaption { margin-top: 6px; font: 500 12px/1.4 var(--rp-body); color: var(--rp-muted); }
+.krp .kfig figcaption b { color: var(--rp-fg); }
+.krp .kcols { gap: 10px; }
+.krp .statbox { border: 0; border-radius: 0; background: none; }
+/* After every component's own margins, so a paragraph under a table keeps its gap. */
+.krp .krpin > * { margin-block: 0; }
+.krp .krpin > * + * { margin-top: 12px; }
+
+.krp .ksound { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--rp-line); border-radius: 8px; background: var(--rp-card); }
+.krp .ksound button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--rp); flex: none; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.krp .ksound button::after { content: ""; border: 6px solid transparent; border-left: 9px solid var(--rp-on); margin-left: 6px; }
+.krp .ksound button.on::after { border: 0; width: 9px; height: 9px; margin: 0; background: var(--rp-on); }
+.krp .ksound .wave { flex: 1; min-width: 20px; height: 26px; border-radius: 4px;
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--rp) 60%, transparent) 0 2px, transparent 2px 5px);
+  mask: radial-gradient(ellipse 60% 50% at 30% 50%, #000 40%, #0004 100%); }
+.krp .ksound small { font: 500 11.5px var(--rp-mono); color: var(--rp-muted); flex: 0 1 auto; min-width: 0; }
+.krp .ksound b { font: 600 12.5px var(--rp-body); flex: none; }
+
+.krp table.stats { font: 500 12.5px/1.3 var(--rp-mono); }
+.krp table.stats th, .krp table.stats td { padding: 6px 8px; text-align: right; border-top: 0; border-bottom: 1px solid color-mix(in srgb, var(--rp-line) 60%, transparent); white-space: normal; }
+.krp table.stats thead th { font: 700 9.5px/1.2 var(--rp-display); letter-spacing: .1em; text-transform: uppercase; color: var(--rp-muted); border-bottom-color: var(--rp-line); }
+.krp table.stats th:first-child { text-align: left; font: 600 12.5px var(--rp-body); color: var(--rp-fg); }
+.krp table.stats thead th:first-child { font: 700 9.5px/1.2 var(--rp-display); color: var(--rp-muted); }
+.krp table.stats td { color: var(--rp-fg); font-family: var(--rp-mono); }
+.krp table.stats td[data-was], .krp table.stats td.changed { color: var(--rp-fg); background: none; }
+
+.krp .bars { gap: 8px; padding: 12px 14px; border: 1px solid var(--rp-line); border-radius: 8px; background: var(--rp-card); }
+.krp .bars h5 { margin: 0 0 2px; font: 600 12.5px var(--rp-body); color: var(--rp-fg); }
+.krp .bars .row { grid-template-columns: minmax(80px, 150px) 1fr 62px; font: 500 12px var(--rp-mono); letter-spacing: 0; color: var(--rp-muted); }
+.krp .bars .bar { height: 14px; background: none; border-radius: 3px; }
+.krp .bars .bar i { background: var(--rp-mark); border-radius: 3px; min-width: 2px; }
+.krp .bars.good .bar i { background: var(--rp-done); }
+.krp .bars .row b { color: var(--rp-fg); font-weight: 500; }
+
+.krp .stills figcaption { color: var(--rp-muted); } .krp .stills figcaption b { color: var(--rp-fg); font: 600 12px var(--rp-body); letter-spacing: 0; }
+.krp .stills img { box-shadow: 0 0 0 1px var(--rp-line); }
+
+@media (max-width: 520px) {
+  :root .page.krp { padding: 18px 16px 50px; }
+  :root .page.krp h1:not(.stage *) { font-size: 22px; }
+  .krptoc ol { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .krptoc li { flex: none; } .krptoc a { white-space: nowrap; }
+  .krp table.stats { font-size: 11px; } .krp table.stats th, .krp table.stats td { padding: 5px 4px; }
+  .krp .bars .row { grid-template-columns: 96px 1fr 54px; }
+}

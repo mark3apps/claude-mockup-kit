@@ -71,8 +71,9 @@ and logical forms included, so the stage keeps its own size), keeps `@keyframes`
 | `webapp.js` + `webapp.css` | The web app pieces, loaded by `surfaces()`, `store()`, `view()`, `steps()` and `webapp()` (see Web app pages) |
 | `ideas.py` | The starter page for a prototype's Ideas round: six idea cards, each a quick animation drawn in code (see Two phases) |
 | `polish.py` | The starter page for a prototype's Polish round: the POLISH bar and the KEPT FROM IDEAS box over a stage of the game's renders (see Two phases) |
+| `report.py` + `report.css` + `report.js` | The starter page for a report: a summary, numbered sections in a contents list, words, a picture, a table and a chart; no picks (see Reports) |
 | `questions.py` | The starter page for a prototype round in questions: a finalized line, a polishing question with finer choices beside its preview, an ideation question drawn in code and a closed line (see Questions) |
-| `template.html`, `perf.html`, `sizes.html`, `costs.html`, `ideas.html`, `polish.html`, `questions.html`, `webapp.html` | What each starter writes (`python3 template.py --out template.html`); `check.sh` fails when one is stale |
+| `template.html`, `perf.html`, `sizes.html`, `costs.html`, `ideas.html`, `polish.html`, `questions.html`, `report.html`, `webapp.html` | What each starter writes (`python3 template.py --out template.html`); `check.sh` fails when one is stale |
 | `hosted.py` | Stdlib only: `frame(content, base)` turns hosted content into the document a board frames |
 | `kit.css` | The page around the stage (pickers, notes, copy box, compare slider, stills, pitch cards) |
 | `kit.js` | Reads the markup and runs the pickers, `data-when`, the copy box and the stage fit. Exposes `window.Mock` |
@@ -86,6 +87,7 @@ and logical forms included, so the stage keeps its own size), keeps `@keyframes`
 | `examples/pitch/make.py` | Three pitch cards with Build / Later / No verdicts, one without art; needs no captures |
 | `examples/components/make.py` | A round banner, columns, a player driving a drawn stage with a sound clip, a live close-up and a stat table; needs no captures |
 | `examples/mixer/make.py` | A sound mixer over twelve clips in three event groups and a fast travel video, opening on a sent mix (`start-r7.json`) |
+| `examples/report/make.py` | A report at rev 2: a speed check write-up with a table, pictures, a clip, a sound, a chart and two changed sections; its pictures are drawn stand-ins |
 | `examples/sizes/` | Four made-up sprites the `sizes.py` starter is checked over |
 | `examples/perf/` | Made-up frame logs the `perf.py` starter is checked over |
 
@@ -117,13 +119,13 @@ Build from these before writing anything new. Markup and script details are unde
 | Inset | `inset(shot, at, zoom, size, cap)` | `.inset[data-at="x,y"][data-zoom]` + `img`, optional `canvas.fx`, `.cap` | A close-up of a capture round one spot (a small thing is a few pixels at 1:1), with a caption and room to draw over it |
 | Live close-up | `inset(at=..., live=True)` | `.inset.live[data-at][data-zoom]` (`data-stage`) | The same close-up of an animated stage, redrawn every frame; move `data-at` to follow something |
 | Player | `player(id, length, speeds, phases, draw)` | `Mock.player(el, { length, speeds, phases, draw })` | Play once to the end, pause, speeds, a scrub bar and a caption per phase for a scripted animation |
-| Sound clips | `sounds({name: path})` (.m4a, .mp3, .ogg, .wav) | `script#mock-sounds`, `Mock.sound.play(name, { vol, rate, at, offset, fade, loop })` → `{ stop(fade) }`, `Mock.sound.stop(fade)`, `.volume(v)` | Real clips for a sound round. Standalone they are inlined; published, each goes up as a file beside the page, so clips never count against the board's 2 MB page cap. Each voice is an `<audio>` through Web Audio (a gain per voice, one compressor); sound starts after the reviewer's first press. Never fetch or `decodeAudioData` a clip yourself: the hosted frame can't read its bytes. `shot.js` checks every clip loads |
+| Sound clips | `sounds({name: path})` (.m4a, .mp3, .ogg, .wav) | `script#mock-sounds`, `Mock.sound.play(name, { vol, rate, at, offset, fade, loop, onend })` → `{ stop(fade) }`, `Mock.sound.stop(fade)`, `.volume(v)` | Real clips for a sound round. Standalone they are inlined; published, each goes up as a file beside the page, so clips never count against the board's 2 MB page cap. Each voice is an `<audio>` through Web Audio (a gain per voice, one compressor); sound starts after the reviewer's first press. Never fetch or `decodeAudioData` a clip yourself: the hosted frame can't read its bytes. `shot.js` checks every clip loads |
 | Videos | `videos({name: path})` (.mp4, .webm; H.264 .mp4 plays everywhere, Safari too) | `script#mock-videos`, `Mock.video(name, { controls, loop, autoplay, muted })` → a `<video>` to place | A preview at full frame rate, never a strip of stills. Standalone inlined; published, each goes up as a file (8 MB at most) that the board serves with byte ranges, so the reviewer can seek. Muted it plays by itself; it is crossorigin, so it can also be drawn onto a canvas. `shot.js` checks every video loads a frame |
 | Sound mixer | `mixer(groups, start, xfade, master, video)` | `.mx[data-src=ID]` + `script#ID` JSON, `Mock.mixer(id)` | Sound clips in groups, each group a game event with LEAD-UP, START, END and AFTER points, on a timeline: PLAY MIX, a group or one sound, mute, solo, levels and meters; drag, copy, trim, fade, loop and hold clips, retime an event; with `video`, a recording of the game plays in step on screen; the mix is a hosted part and its changes the picks; see Sound mixer |
 | Flipbook | `flip(strip, frames, fps)` | `.flip[data-src][data-frames][data-fps]` | Real frames of the app (`strip.py`) played once at their own rate, with pause and step; Animate on its item plays it |
 | Stat table | `stats(head, rows, pick_rows)` | `table.stats` (`data-pick-rows`), `tr[data-item]`, `td[data-was]` | Numbers with yours beside the new values, changed cells marked, a label, pick and asks per row |
 | Round banner | `round(changed, new, dropped, words)` | `.round[data-round][data-changed][data-new][data-dropped]` | What changed since the last round by label; each label jumps to its item, which gets a CHANGED / NEW tag |
-| Bars | `bars(rows, good)`, `bars=` on `pitch` | `.bars > .row` (`span`, `.bar > i[style="--v:50%"]`, `b`) | One number compared across options, a row each; `.bars.good` turns the bars green |
+| Bars | `bars(rows, good, title)`, `bars=` on `pitch` | `.bars > .row` (`span`, `.bar > i[style="--v:50%"]`, `b`), `.bars > h5` | One number compared across options, a row each; `.bars.good` turns the bars green; `title` heads the chart |
 | Perf comparison | `perf(data, logs, passes)` | `perf.html`: `script#perf` JSON, `script.perflog`, `script.perfpasses` | Every scene's before → after on one axis, one scene's runs frame by frame, and the ms each pass costs; see Perf pages |
 | Size lineup | `sizes(words, sprites)` | `sizes.html`: `script#sizes` JSON from the project's sprite baker | Every item at true scale in group rows, pan and zoom, a dock to resize one, reference lines, and the changes as picks; see Size lineups |
 | Cost chart | `costs(data, item)` | `.costchart[data-src=ID]` (`data-item`) + `script#ID` JSON | A price per row as a bar split by resource and part, grouped by tier, with drag handles, a chip palette, salvage squares, zoom and an editor; the changes are the picks; see Cost charts |
@@ -140,6 +142,13 @@ Build from these before writing anything new. Markup and script details are unde
 | Store and views | `store(data)`, `stage.view(name, cls)` | `script#mock-store`, `[data-view]`, `Mock.store`, `Mock.put(patch)`, `Mock.view(name, (store, picks) => node)`, `Mock.h(sel, props, ...kids)` | The app's own state apart from the picks; each view draws a surface from it and draws again after every `put()` and pick, so a press on one surface shows on all; `bind:` fields keep their caret |
 | App widgets | (script) `webapp()` | `Mock.menu(anchor, items)`, `Mock.dialog({ title, body, actions, at })`, `Mock.notice(at, text, { tone })`, `Mock.flash(target)`, `Mock.sortable(list, { onReorder })`, `Mock.drag(node, { to, onDrop })`, `Mock.closeAll()` | A menu by its trigger, a modal, the app's own toast, a glow where a change landed, drag to reorder and drag onto a target, inside the surface and at its scale; on a phone surface menus and dialogs are bottom sheets. Escape and a press outside close them |
 | Steps | `steps(key, [(value, words)], label)` | `.ksteps[data-steps] > button[data-step]`, `data-when="step=2"` | The moments of a flow one at a time, with back and next; not a pick, so it never reaches the send |
+| Text | `text(words)` | `p.ktext`, `ul.ktext > li` | Running text: a paragraph, or a bullet list from a list of lines; `raw()` keeps `<b>` in it |
+| Figure | `figure(path, caption, name, w)` | `figure.kfig` (`img`, or `.kvid[data-video]` that kit.js fills with the clip's `<video>`; `figcaption > b`) | One picture, or one clip (`.mp4`, `.webm`: muted, looping, with controls), at the column's width with a caption led by `name` in bold |
+| Sound row | `sound(path, name, caption)` | `.ksound > button[data-sound]` (`.on` while playing), `b`, `i.wave`, `small` | One clip as a row: press to play, press again to stop |
+| Report | `Page(title, kind='report', rev=N, sub)` | `.page.krp`, `header.krph` (`p.krpkk`, `h1`, `p.krpfrom`), `script#mock-report` | A write-up the board holds the job on until the reviewer opens it; the header line counts its reading time and what is in it; see Reports |
+| Summary | `summary(lines)` | `section.krpsum > h4 + ul > li` | A report's SUMMARY box, before its first section, a line each |
+| Section | `section(title, changed)` | `section.krps#s1` (`h2 > i`, `.krpin`; `.krpchg` with `p.krpct > b` CHANGED IN REV N) | A report's next numbered section; everything after it goes in, up to the next; `changed` on a later revision says what it changed, with a green bar down its body |
+| Contents | (automatic in a report) | `nav.krptoc > ol > li > a[data-rpgo="s1"]` (`li.on`, `em` CHANGED) | Every section by number and title before the first, CHANGED beside a changed one; it marks the section in view and scrolls to the one pressed |
 | Question | `question(id, title, state, why, answers, picked, choices, art, screen, size, view, did, new)`; `today()` and `idea()` after an ideation one | `nav.kqchips > a[data-qgo]`, `.kqb[data-q][data-qstate]` (`section.kqb` with `.qhd > .qst` (`i.qnew`), `h3 > b.kq`, `.kqdid > button[data-qback]`, `p.why`, `.kqrow` (`button.qbtn[data-qbtn]`, `button[data-qclose]`), `.kqwords.back/.close`; `div.kqb.qline` with `.t`, `.ans`, `button.qlink[data-qact="reopen"]`), `.kqadd` (`input[data-qadd]`, `button[data-qact="add"]`), `.kqbar` + `.kqpeek` | One question of a prototype in its state on the card: ideation (option chips over one view, each chip ending POLISH or drop, TODAY first and never picked, the count under them), polishing (the preview left, ANSWER and each finer choice right), finalized or closed (one line with Reopen). Each open one ends in its row of buttons (IDEATE MORE / ANSWER, or IDEATE / POLISH MORE / BUILD) and Close question; `did` puts the thread's move under its title with Not what I meant, `new` the NEW chip. The state chips go over the first, Add a question after the last; standalone the kit draws the board's round bar under the page. Its picks, its button and the question in view travel in the state message; see Questions |
 | Polishing preview | `preview(shot, answer, when, ui, draw, screen, size, view)` | `.kqprevs > .kqprev[data-qwhen="answer=B1 len=2"][data-qkind]` (`img`, `video` or `.stagebox`, `p.kqstamp`), `p.kqshow` | One picture of the polishing question above it: the real look of an answer with given finer choices. The preview shows the one made for what is lit, else the closest (fewest lit picks it contradicts), and says what is showing under it. A shot with its capture record beside it (`<shot>.real.json`) carries the stamp naming its kind (✓ GAME RENDER, ✓ GAME FILM, ✓ REAL PAGE CAPTURE) |
 | Kept box | `kept(kept, dropped, notes, rounds)` | `.kkept` (`h4`, `ul > li`, `li.gone > s`, `button.kback[data-back="ideas"]`) | Under the POLISH bar on every Polish round: the ideas kept with their labels, the dropped ones struck through, the reviewer's notes and Back to Ideas |
@@ -164,7 +173,7 @@ this table and to a starter or an example, and run `./check.sh`.
    project's own capture tool; its repo says how. Capture the scene without the element being
    replaced where the tool can hide it, and a HUD-on and HUD-off pair for a world effect (World
    effects).
-2. **Write the page.** Copy `$KIT/template.py` (or `webapp.py` for a web app, `perf.py`, `sizes.py`, `costs.py`, `ideas.py`, `polish.py` for a prototype's round) next to the
+2. **Write the page.** Copy `$KIT/template.py` (or `webapp.py` for a web app, `perf.py`, `sizes.py`, `costs.py`, `ideas.py`, `polish.py` for a prototype's round, `report.py` for a report) next to the
    captures as `make.py` and build the page from its calls; `python3 make.py` writes `page.html`.
    Draw the mock-ups in `stage.mock()` from the app's own classes (from the project's add-on), so
    they look like the app without extra CSS, and add only the rules that are new with `p.css()`.
@@ -226,7 +235,7 @@ it beside its own send bar, and the board sends the picks and notes back to the 
   `https://board.example:8443`), which may differ from the API's: a project sets it in its threads'
   environment or its page command. With neither, publish gives no link rather than guess one.
 - The `html` is the page with every placeholder filled except the kit's own (`@@KIT_CSS@@`,
-  `@@KIT_JS@@` and the web app, perf, sizes, costs and mixer parts), and pictures as relative `files/<name>`. No
+  `@@KIT_JS@@` and the web app, perf, sizes, costs, mixer and report parts), and pictures as relative `files/<name>`. No
   pictures inlined, so no 16 MB limit; the page itself stays under 2 MB.
 - The board serves the kit from this repo's main: The round is in `<meta name="mock-round">`. `hosted.frame(content, base)` fills those
   placeholders, adds `<meta name="mock-host" content="board">` and a `<base>` where `files/` is
@@ -341,6 +350,33 @@ CONTINUE. The thread never finalizes, closes or reopens: the board refuses an up
   (CONTINUE TO BUILD when every open question is on BUILD), which checks first while one has no button and only says
   what it would send. Hosted the board draws it. `shot.js` checks the chips, the choices, the preview, the row, the
   did line, the stamps and the bar, and hosted, every message above.
+
+## Reports
+
+A report is a write-up a job puts in front of the reviewer when a question or a short message can't hold it: why a
+check failed and the fix, what a review found. The board puts it on the job's card as REPORT FOR YOU and holds the
+job until the reviewer opens it; it reads on the card pop-up's Report tab, about 740 px wide, beside the card's chat,
+where the reviewer's questions and the job's answers go. It has no picks, notes or send. Start from `report.py`.
+
+- `Page(title, kind='report', rev=N, sub=...)`: the title the card shows, the revision (1 first; a later upload of the
+  same report is N+1 and replaces it), `sub` the line under the title (where it comes from). No `round=`, `phase=` or
+  `app_css` (off by default: the report is in the board's own palette and type, `report.css`).
+- `summary([...])` once, before the first section: the lines the reviewer should take away. The card shows the first.
+- `section(title, changed=None)` starts section `s1`, `s2`, ... (addressable as `#s2`; the page goes there on load
+  and on a hash change). What follows goes into it: `text()`, `figure()`, `sound()`, `stills()`, `stats(...,
+  pick_rows=False)` with `None` labels, `bars(..., title=)`, `columns()`. On a later revision, `changed=` says what that
+  revision changed in the section: CHANGED IN REV N over a green bar down its body, and CHANGED beside it in the contents.
+- The header line (`REPORT · REV 2  6 min read · 2 pictures · 1 clip · 1 table`) and the contents list are drawn when
+  the page renders. Reading time is words / 220, rounded up.
+- Every report carries one block the board reads instead of the markup (Contract A of the board's reports build):
+  `<script type="application/json" id="mock-report">{"v": 1, "title", "rev", "summary": [plain lines], "words",
+  "has": {"pictures", "clips", "sounds", "tables", "charts"}, "sections": [{"id": "s1", "title", "changed": null or
+  words}]}</script>`.
+- `publish()` sends `kind: 'report'`, `rev`, `round` = rev, `items: []` and `ask` = the title when none is given; the
+  workflow's report command runs it. pagekit refuses a report with picks, items, questions or no section.
+- Hosted, the frame has a `<base>` where its files are served, so `report.js` scrolls the contents' links itself; a
+  plain `href="#s2"` would load that folder in the frame. `shot.js` checks the block against the page, every contents
+  link, the address and the clips, standalone and hosted.
 
 ## Two phases
 

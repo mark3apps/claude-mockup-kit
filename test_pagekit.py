@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import tempfile
 import threading
 import unittest
@@ -722,6 +723,103 @@ class Builder(unittest.TestCase):
         self.assertEqual((b['title'], b['round'], b['ask'], b['by']), ('Looks <&>', 2, 'Round 2: pick a braid', 'cmsg_1'))
         self.assertEqual(b['items'][0], {'label': 'E1', 'name': 'Vine'})
         self.assertIn('@@KIT_JS@@', b['html'])
+
+    def report(self, rev=2):
+        p = Page('Why it held', kind='report', rev=rev, assets=self.dir, sub='From the speed check')
+        p.summary([raw('It <b>held</b>.'), 'The fix passed.'])
+        p.section('What it measured')
+        p.text('Seven marks, one flight.')
+        p.figure('shot.png', 'The mark.', name='Before.')
+        p.stats(['Mark', 'ms'], [(None, 'cards', ['8.3'])], pick_rows=False)
+        p.section('Why', changed='Says when it happens.' if rev > 1 else None)
+        p.text(['One margin off.', 'Only when centred.'])
+        p.bars([('before', 0.7), ('after', 0.01)], title='Layout a frame')
+        return p
+
+    @staticmethod
+    def block(page):
+        m = re.search(r'<script type="application/json" id="mock-report">(.*?)</script>', page, re.S)
+        return json.loads(m.group(1))
+
+    def test_report_block_names_every_section(self):
+        # Contract A (r1078): the board reads this block, never the markup
+        b = self.block(self.report().render())
+        self.assertEqual((b['v'], b['title'], b['rev']), (1, 'Why it held', 2))
+        self.assertEqual(b['summary'], ['It held.', 'The fix passed.'])
+        self.assertEqual(b['sections'], [{'id': 's1', 'title': 'What it measured', 'changed': None},
+                                         {'id': 's2', 'title': 'Why', 'changed': 'Says when it happens.'}])
+        self.assertEqual(b['has'], {'pictures': 1, 'clips': 0, 'sounds': 0, 'tables': 1, 'charts': 1})
+        self.assertGreater(b['words'], 10)
+
+    def test_report_draws_contents_and_changed_marks_once(self):
+        p = self.report()
+        p.render()
+        page = p.render()  # bundle renders again: one contents list, one block
+        self.assertEqual(page.count('class="krptoc"'), 1)
+        self.assertEqual(page.count('id="mock-report"'), 1)
+        self.assertIn('href="#s2" data-rpgo="s2"', page)
+        self.assertIn('CHANGED IN REV 2', page)
+        self.assertIn('<em>CHANGED</em>', page)
+        self.assertIn('REPORT · REV 2', page)
+        self.assertIn('1 min read · 1 picture · 1 table · 1 chart', page)
+        self.assertNotIn('kgeneral', page)
+        self.assertIn('@@REPORT_JS@@', page)
+
+    def test_report_refuses_picks_and_misuse(self):
+        p = self.report()
+        p.item('E1', 'Vine')
+        with self.assertRaises(SystemExit):
+            p.render()
+        with self.assertRaises(SystemExit):
+            Page('R', kind='report', round=2)
+        with self.assertRaises(SystemExit):
+            Page('R', rev=2)
+        with self.assertRaises(SystemExit):
+            Page('R', kind='report').section('A', changed='rev 1 changes nothing')
+        with self.assertRaises(SystemExit):
+            Page('R', kind='report').render()  # no section
+        q = Page('R', kind='report')
+        q.section('A')
+        with self.assertRaises(SystemExit):
+            q.summary(['after a section'])
+        with self.assertRaises(SystemExit):
+            Page('Looks', round=1).summary(['not a report'])
+
+    def test_report_meta_and_hosted_fonts(self):
+        p = self.report()
+        m = p.meta()
+        self.assertEqual((m['kind'], m['rev'], m['round'], m['items']), ('report', 2, 2, []))
+        self.assertIn('fonts.googleapis.com', p.render(hosted=True))
+        self.assertNotIn('fonts.googleapis.com', p.render())  # a local check has no network to wait on
+
+    def test_report_publish_skips_items_and_asks_with_its_title(self):
+        seen = []
+
+        class H(BaseHTTPRequestHandler):
+            def do_PUT(self):
+                seen.append((self.path, self.rfile.read(int(self.headers['Content-Length']))))
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(b'{"ok": true}')
+
+            def log_message(self, *a):
+                pass
+
+        srv = HTTPServer(('127.0.0.1', 0), H)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            self.report().publish('why-it-held', '', card='cmsg_1', board=f'http://127.0.0.1:{srv.server_port}/api', token='t')
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            t.join(5)
+        path, body = seen[-1]
+        self.assertEqual(path, '/api/pages/cmsg_1/why-it-held')
+        b = json.loads(body)
+        self.assertEqual((b['kind'], b['round'], b['items'], b['ask']), ('report', 2, [], 'Why it held'))
+        self.assertEqual(self.block(b['html'])['sections'][1]['id'], 's2')
 
     def test_pitch_without_art_has_no_art_cell(self):
         p = Page('T', assets=self.dir)
