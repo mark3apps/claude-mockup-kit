@@ -44,6 +44,7 @@ with p.into(q3):
     ctl = p.controls()
     ctl.choice('turn', 'TURN', [('soft', 'Gentle'), ('hard', 'Hard')], start='soft')
     ctl.toggle('trail', 'TRAIL', 'Smoke trail', on=False, say_on='smoke', say_off='clean')
+    p.item('V1', 'THE BEND TODAY', points=('The jet bends a little in a hard turn.',), verdict=True)
 p.today('The flame points straight back, whatever the turn.', draw='straight')
 p.idea('C1', 'The jet bends', 'The flame lags the turn and bends away from it.', draw='bend')
 p.idea('C2', 'One side flares', 'The outer nozzle burns brighter in a turn.', draw='flare')

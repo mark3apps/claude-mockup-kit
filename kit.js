@@ -932,8 +932,8 @@
     let picked = 0, total = 0;
     const line = [];
     labelled().forEach(it => {
-      if (it.closest('.kqb[data-q]')) return;  // a question and the items in it say their picks in its own line (qSay)
-      const l = it.dataset.item, ps = pickersOf(it), says = ps.map(p => say(p.key)).filter(Boolean);
+      // A question and the items in it say their picks in its own line (qSay); a note on either still says so.
+      const l = it.dataset.item, ps = it.closest('.kqb[data-q]') ? [] : pickersOf(it), says = ps.map(p => say(p.key)).filter(Boolean);
       if (ps.length) { total++; if (says.length) picked++; line.push(`${l} ${says.length ? says.join(', ') : 'not picked yet'}`); }
       else if ((notes[l] || '').trim()) line.push(`${l} note`);
     });

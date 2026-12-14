@@ -414,6 +414,14 @@ async function componentErrors(f, p, last) {
       if (beside.length) errs.push(`${pq}'s picker ${k} is beside the questions in the summary (${beside.join(' · ')})`);
     }
   }
+  // A note on an item inside a question still says so in the summary (only its picks moved into the question's line).
+  const ni = await f.evaluate(() => [...document.querySelectorAll('.kqb[data-q] [data-item]')].map(x => x.dataset.item).find(l => l && document.querySelector(`[data-note="${l}"]`)) || null);
+  if (ni && p) {
+    await f.fill(`[data-note="${ni}"]`, 'shot note'); await f.waitForTimeout(300);
+    const st = await last('state');
+    if (!String(st?.summary || '').split(' · ').includes(`${ni} note`)) errs.push(`a note on ${ni} inside its question is not in the summary (${st?.summary})`);
+    await f.fill(`[data-note="${ni}"]`, ''); await f.waitForTimeout(200);
+  }
   // A size lineup in a question (q.tool(p.sizes(...))): a box drawn inside its question, never over the page; a click on
   // an item opens its dock, a resize there touches the question, lists in its SIZE CHANGES and the page's copy text,
   // and reaches the shell as the question's `sizes` part with its said line.
