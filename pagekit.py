@@ -221,6 +221,131 @@ class Surfaces(El):
         return st
 
 
+QKEY = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,11}')  # the board's PG_LABEL_RE: a choice, view or part id
+QTOOLS = {'mx': 'the mix you leave is your answer', 'costchart': 'the costs you leave are your answer'}
+QVERDICTS = (('keep', 'Keep'), ('change', 'Change'), ('drop', 'Drop'))
+
+
+class QBlock(El):
+    """An open question's block, as question() returns it (r1105): the mock-up kit's own pickers inside it are its
+    answer. row(), toggle() and range() are its finer choices (YOUR ANSWER), view() a LOOKING AT setter that changes
+    only what is shown, tool() a mixer or cost chart open in it. Anything else put in with `p.into(q)` (a stage, a
+    player) is its live stage, beside the answer's rows."""
+    page = None
+    q = None
+
+    def _open(self, what, key, taken=True):
+        q = self.q
+        if q['state'] not in ('ideation', 'polishing'):
+            raise SystemExit(f'{what} goes in an open question: {q["id"]} is {q["state"]}')
+        if not QKEY.fullmatch(str(key)):
+            raise SystemExit(f'{q["id"]} {what} {key!r}: a key is up to 12 letters, digits, dots or dashes')
+        if taken and (key in {c['id'] for c in q['choices']} | {v['key'] for v in q['views']} or key == 'answer'):
+            raise SystemExit(f'{q["id"]}: {key!r} is used twice (choice and view keys are unique, and never "answer")')
+        return q
+
+    def _slot(self, q):
+        """Where a finer choice goes: beside the preview in polishing, in YOUR ANSWER in ideation."""
+        return q['chs'] if q['state'] == 'polishing' else q['ans']
+
+    def row(self, key, label, options, today=None, picked=None):
+        """A row of options that is one of the question's finer choices (kind pick): options [(id, name)], picked the
+        one lit at first (else the first), today the option the game has now (marked "today"). In ideation, key
+        'answer' makes the row the question's options themselves in place of tiles: TODAY first (today= one line on
+        what the game does now), several may be picked to polish, and when='Q1.answer=R2' follows the one on show."""
+        opts = [tuple(o) for o in options]
+        if key == 'answer':
+            q = self._open('row()', key, taken=False)
+            if q['state'] != 'ideation':
+                raise SystemExit(f'{q["id"]} is polishing: its answers are question(answers=...); a row() is a finer choice')
+            if q['optrow'] is not None or q['ideas']:
+                raise SystemExit(f'{q["id"]}: its options are one row("answer", ...) or today() and idea() calls, once')
+            if picked is not None:
+                raise SystemExit(f'{q["id"]} answer row: nothing is picked yet in ideation')
+            for o, _ in opts:
+                if not QKEY.fullmatch(str(o)) or o == 'today' or o in dict(self.page.items_) or o in dict(q['answers']):
+                    raise SystemExit(f'{q["id"]} answer row: option {o!r} needs an id of its own (up to 12 letters, digits, dots or dashes)')
+            seg = el('div', el('button', el('b', 'TODAY'), type='button', data_qo='today', aria_pressed='false',
+                               title=today or None, aria_label='Today: ' + (today or 'what the game does now')),
+                     *[el('button', el('b', o), n, type='button', data_qo=o, aria_pressed='false') for o, n in opts],
+                     cls='seg kqseg kqopts', data_qc='answer', data_qtitle=label)
+            q['answers'] += opts
+            q['ideas'] += len(opts)
+            q['optrow'] = el('div', el('span', label), seg, cls='kqch')
+            return seg
+        q = self._open('row()', key)
+        if not opts:
+            raise SystemExit(f'{q["id"]} row {key}: no options')
+        pk = picked if picked is not None else opts[0][0]
+        ids = [o for o, _ in opts]
+        if pk not in ids or (today is not None and today not in ids):
+            raise SystemExit(f'{q["id"]} row {key}: picked and today are ids of its options')
+        q['choices'].append({'id': key, 'title': label, 'options': opts, 'picked': pk})
+        seg = el('div', *[el('button', n, el('i', 'today', cls='qtoday') if o == today else None, type='button',
+                             data_qo=o, aria_pressed=str(o == pk).lower()) for o, n in opts],
+                 cls='seg kqseg', data_qc=key, data_qtitle=label)
+        self._slot(q).add(el('div', el('span', label), seg, cls='kqch'))
+        return seg
+
+    def toggle(self, key, label, words, on=False):
+        """An on/off finer choice (kind toggle, on or off): words on the switch, on whether it starts on."""
+        q = self._open('toggle()', key)
+        q['choices'].append({'id': key, 'title': label, 'kind': 'toggle', 'options': [('on', words), ('off', 'off')],
+                             'picked': 'on' if on else 'off'})
+        b = el('button', words, cls='tog', type='button', data_qtog=key, data_qtitle=label, aria_pressed=str(bool(on)).lower())
+        self._slot(q).add(el('div', el('span', label), el('div', b, cls='seg'), cls='kqch'))
+        return b
+
+    def range(self, key, label, min, max, step, unit, today, value=None):
+        """A number finer choice (kind range) on a slider: the value he leaves is the answer, with today (the game's
+        value now) marked under it. unit is said after the number ('' for none)."""
+        q = self._open('range()', key)
+        value = today if value is None else value
+        nums = (min, max, step, today, value)
+        if not all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in nums) or not min < max or step <= 0:
+            raise SystemExit(f'{q["id"]} range {key}: min < max, step > 0, today and value numbers')
+        if not (min <= today <= max and min <= value <= max):
+            raise SystemExit(f'{q["id"]} range {key}: today {today} and value {value} lie between {min} and {max}')
+        q['choices'].append({'id': key, 'title': label, 'kind': 'range', 'min': min, 'max': max, 'step': step,
+                             'unit': str(unit or ''), 'today': today, 'picked': value})
+        at = f'{(today - min) / (max - min):.4f}'
+        box = el('div', el('input', type='range', min=min, max=max, step=step, value=value,
+                           aria_label=f'{label}{f" ({unit})" if unit else ""}'),
+                 el('i', cls='kqtick', style=f'--at:{at}', title=f'today {today}'),
+                 el('div', el('output', f'{value}{f" {unit}" if unit else ""}'), el('small', f'today {today}'), cls='kqnum'),
+                 cls='kqrange', data_qr=key, data_qtitle=label, data_unit=unit or None, data_today=today)
+        self._slot(q).add(el('div', el('span', label), box, cls='kqch kqrng'))
+        return box
+
+    def view(self, key, label, options, picked=None):
+        """A LOOKING AT setter: options [(id, name)] change what the stage shows (when='Q1.ship=T2') and travel as what
+        he was looking at, never as an answer; picked is the one on at first (else the first)."""
+        q = self._open('view()', key)
+        opts = [tuple(o) for o in options]
+        pk = picked if picked is not None else (opts[0][0] if opts else None)
+        if not opts or pk not in [o for o, _ in opts]:
+            raise SystemExit(f'{q["id"]} view {key}: options, and picked one of their ids')
+        q['views'].append({'key': key, 'label': label, 'options': opts, 'picked': pk})
+        seg = el('div', *[el('button', n, type='button', data_qvo=o, aria_pressed=str(o == pk).lower()) for o, n in opts],
+                 cls='seg kqvseg', data_qv=key)
+        q['look'].add(el('div', el('span', label), seg, cls='kqch'))
+        return seg
+
+    def tool(self, component):
+        """A mixer or cost chart (p.mixer(), p.costs()) open inside the question under its title: the state he leaves
+        it in is part of his answer and travels as the question's parts and said."""
+        q = self._open('tool()', 'tool', taken=False)
+        kind = component.attrs.get('class') if isinstance(component, El) else None
+        if kind not in QTOOLS:
+            raise SystemExit(f'{q["id"]} tool(): a p.mixer() or p.costs() (the size lineup in a question is not built yet: '
+                             'it stays a page of its own)')
+        name = component.attrs['data_part'] if kind == 'mx' else f'costs:{component.attrs.get("id") or component.attrs["data_src"]}'
+        self.page._detach(component)
+        q['tools'].append(el('div', el('p', el('b', 'THIS QUESTION\'S TOOL'), f' · {QTOOLS[kind]}', cls='kqlab'), component,
+                             cls='kqtool', data_qpart=name))
+        return component
+
+
 PHASES = ('ideas', 'polish')
 IDEAS_MIN = 4  # an Ideas round has at least this many ideas (r380)
 IDEAS_WORDS = ('Quick animations on today\'s screen, not the final look. Each question shows one idea at a time: '
@@ -231,6 +356,7 @@ QSTATES = {'ideation': 'Ideation', 'polishing': 'Polishing', 'finalized': 'Final
 QIDEAS_MIN = 3  # the board refuses an ideation question with fewer options (r1021 contract)
 QIDEAS_MAX = 5  # Mark's ask (r1021): an ideation question shows four to five options
 QPOLISH_MAX = 2  # a polishing question is narrowed to one or two answers (r1021 contract)
+QSHOWN_MAX = 240  # the board's cap on a question's SHOWN AS line (upload shapes, coordinator r1077)
 # The thread's move on a question, said on the next round under its title (r1043 contract): each head and the state
 # the question had before it, which Not what I meant puts it back to.
 QDID = {'MOVED TO POLISHING': ('polishing', 'ideation'), 'STAYS IN IDEATION': ('ideation', 'ideation'),
@@ -796,7 +922,7 @@ class Page:
 
     # ---- questions (README: Questions)
     def question(self, id, title, state, why=None, answers=(), picked=None, choices=(), art=None, screen=None,
-                 size='1440x900', view=None, did=None, new=False, suggest_close=None):
+                 size='1440x900', view=None, did=None, new=False, suggest_close=None, shown=None, parts=()):
         """One question the prototype settles, in its state on the card (r1021): the thread never moves a state
         itself, it builds each question as the board holds it. id is Q1, Q2... as the card numbers them; title is
         what Mark decides.
@@ -814,7 +940,13 @@ class Page:
         with Not what I meant. new draws the NEW chip (the board also marks it, from what changed since last round).
         suggest_close is the thread's proposal to close an open question that went out of date, one sentence of why in
         Mark's terms: the question stays at its state, folded to one line with Keep open, and his CONTINUE closes it
-        unless he keeps it (r1095)."""
+        unless he keeps it (r1095).
+        shown is one line under the title on why the question is shown this way (SHOWN AS ..., r1105 H4): give it
+        whenever the question holds more than option tiles and previews. parts are a polishing answer's parts, each
+        (id, name, one line), judged Keep / Change / Drop beside the preview: any part on Change suggests POLISH MORE
+        and greys BUILD, and BUILD is suggested only once every part is judged with none on Change (r1105 C1).
+        The block it returns takes the question's own pickers (QBlock): q.row(), q.toggle(), q.range(), q.view(),
+        q.tool(), and `with p.into(q):` a live stage beside them."""
         if self.phase:
             raise SystemExit('a page with questions has no phase: drop phase= (README: Questions)')
         if self.groups_:
@@ -858,9 +990,21 @@ class Page:
                 raise SystemExit(f'question {id} is {state}: suggest_close is for an open question')
             if did:
                 raise SystemExit(f'question {id}: suggest_close takes no did= (a question you suggest closing makes no move)')
+        if shown is not None:
+            shown = str(shown).strip()
+            if not shown or len(shown) > QSHOWN_MAX:
+                raise SystemExit(f'question {id} shown: one line on why it is shown this way, up to {QSHOWN_MAX} characters')
+        pts = [tuple(x) for x in parts]
+        if pts:
+            if state != 'polishing':
+                raise SystemExit(f'question {id} is {state}: parts= (Keep / Change / Drop) are a polishing answer\'s')
+            pids = [x[0] for x in pts]
+            if any(len(x) != 3 or not QKEY.fullmatch(str(x[0])) for x in pts) or len(set(pids)) != len(pids):
+                raise SystemExit(f'question {id} parts: each (id, name, one line), ids unique, up to 12 letters, digits, dots or dashes')
         q = {'id': id, 'title': title, 'state': state, 'answers': answers, 'picked': [], 'choices': chs,
              'ideas': 0, 'previews': 0, 'prevs_': [], 'screen': screen, 'size': size, 'view': view, 'host': self.here,
-             'did': did, 'new': bool(new), 'suggest': suggest_close}
+             'did': did, 'new': bool(new), 'suggest': suggest_close, 'shown': shown, 'parts': pts, 'views': [],
+             'tools': [], 'optrow': None, 'look': el('div', cls='kqlookin'), 'ans': el('div', cls='kqansin')}
         word = QSTATES[state]
         mark = lambda: el('i', cls=f'qg q-{state}')
         newchip = lambda: el('i', 'NEW', cls='qnew') if new else None
@@ -882,17 +1026,24 @@ class Page:
                 ans = el('span', f'{word}: {why}', cls='ans')
             if did:
                 raise SystemExit(f'question {id} is {state}: did= is for an open question the thread moved or kept')
-            q['el'] = self.add(el('div', mark(), el('b', id, cls='kq'), newchip(), el('span', title, cls='t'),
-                                  img(art, alt='', w=256) if art and state == 'finalized' else None, ans,
-                                  el('button', 'Reopen', cls='qlink', type='button', data_qact='reopen'),
-                                  cls=f'kqb qline q-{state}', id=f'kq-{id}', data_q=id, data_qstate=state,
-                                  data_qpicked=' '.join(q['picked'])))
+            if pts:
+                raise SystemExit(f'question {id} is {state}: parts= are a polishing answer\'s')
+            line = QBlock('div', mark(), el('b', id, cls='kq'), newchip(), el('span', title, cls='t'),
+                          img(art, alt='', w=256) if art and state == 'finalized' else None, ans,
+                          el('button', 'Reopen', cls='qlink', type='button', data_qact='reopen'),
+                          cls=f'kqb qline q-{state}', id=f'kq-{id}', data_q=id, data_qstate=state,
+                          data_qpicked=' '.join(q['picked']))
+            line.page, line.q = self, q
+            q['el'] = self.add(line)
             self.qs_.append(q)
             return q['el']
         head = el('div', el('span', mark(), word, cls=f'qst q-{state}'), newchip(), el('span', cls='qmeta'), cls='qhd')
-        sec = self.add(el('section', head, el('h3', el('b', id, cls='kq'), title), cls=f'kqb q-{state}', id=f'kq-{id}',
-                          data_q=id, data_qstate=state, data_item=id, data_name=title, data_asks='',
-                          data_qsuggest=suggest_close))
+        sec = QBlock('section', head, el('h3', el('b', id, cls='kq'), title), cls=f'kqb q-{state}', id=f'kq-{id}',
+                     data_q=id, data_qstate=state, data_item=id, data_name=title, data_asks='', data_qsuggest=suggest_close)
+        sec.page, sec.q = self, q
+        self.add(sec)
+        if shown:
+            sec.add(el('p', el('b', 'SHOWN AS'), el('span', shown, cls='w'), cls='kqshown'))
         if suggest_close:
             sec.add(el('p', el('b', 'THREAD SUGGESTS CLOSING'), el('span', suggest_close, cls='w'), cls='kqsugl'))
         if did:
@@ -903,11 +1054,15 @@ class Page:
             sec.add(el('p', why, cls='why'))
         q['el'], q['meta'] = sec, head.kids[-1]
         if state == 'ideation':
-            if answers or picked or chs:
-                raise SystemExit(f'question {id} is in ideation: its options are the idea() calls after it, nothing is '
-                                 'picked yet and finer choices wait for polishing')
+            if answers or picked:
+                raise SystemExit(f'question {id} is in ideation: its options are the idea() calls after it (or '
+                                 'q.row("answer", ...)), and nothing is picked yet')
+            for c in chs:
+                q['ans'].add(el('div', el('span', c['title']), el('div', *[
+                    el('button', n, type='button', data_qo=o, aria_pressed=str(o == c['picked']).lower())
+                    for o, n in c['options']], cls='seg kqseg', data_qc=c['id'], data_qtitle=c['title']), cls='kqch'))
             q['switch'] = sec.add(el('div', cls='kiswitch', role='group', aria_label=f'{id}: the options'))
-            sec.add(el('p', cls='kqcount'))
+            q['count'] = sec.add(el('p', cls='kqcount'))
             q['grid'] = sec.add(el('div', cls='kigrid'))
         else:
             if not 1 <= len(answers) <= QPOLISH_MAX:
@@ -921,8 +1076,15 @@ class Page:
                 for o, n in c['options']], cls='seg kqseg', data_qc=c['id'], data_qtitle=c['title']), cls='kqch')
                 for c in chs]
             q['prevs'] = el('div', cls='kqprevs')
-            sec.add(el('div', el('div', q['prevs'], el('p', cls='kqshow'), cls='kqview'),
-                       el('div', box, *rows, cls='kqchs'), cls='kqside'))
+            q['chs'] = el('div', box, *rows, cls='kqchs')
+            if pts:
+                q['chs'].add(el('div', el('span', 'PARTS OF THIS ANSWER'), *[
+                    el('div', el('b', pid, cls='ilabel'), el('h4', pname), el('p', one, cls='w'),
+                       el('div', *[el('button', w, type='button', data_v=v, aria_pressed='false') for v, w in QVERDICTS],
+                          cls='seg kqverd', data_qverd=pid, role='group', aria_label=f'{pid} {pname}: keep, change or drop'),
+                       cls='kqpt') for pid, pname, one in pts], cls='kqch kqparts'))
+            sec.add(el('div', el('div', q['prevs'], el('p', cls='kqshow'), cls='kqview'), q['chs'], cls='kqside'))
+        q['base'] = len(sec.kids)
         self.items_.append((id, title))
         self.qs_.append(q)
         self.q_ = q
@@ -948,7 +1110,7 @@ class Page:
         cond = [f'answer={answer}'] if answer else []
         for k, v in (when or {}).items():
             c = next((c for c in q['choices'] if c['id'] == k), None)
-            if c is None or v not in [o for o, _ in c['options']]:
+            if c is None or v not in [o for o, _ in c.get('options', ())]:
                 raise SystemExit(f'preview of {q["id"]}: {k}={v} is not one of its finer choices')
             cond.append(f'{k}={v}')
         rec = None
@@ -994,9 +1156,12 @@ class Page:
         for q in self.qs_:
             if q['state'] == 'ideation' and not QIDEAS_MIN <= q['ideas'] <= QIDEAS_MAX:
                 raise SystemExit(f'question {q["id"]} is in ideation with {q["ideas"]} ideas: give it {QIDEAS_MIN} to {QIDEAS_MAX}')
-            if q['state'] == 'polishing' and not q['previews']:
-                raise SystemExit(f'question {q["id"]} is polishing with no preview(): show each answer in the real look')
+            if q['state'] == 'polishing' and not q['previews'] and not q['tools']:
+                raise SystemExit(f'question {q["id"]} is polishing with no preview(): show each answer in the real look '
+                                 '(or put the tool that is its answer in it, q.tool())')
         self.qdone = True
+        for q in self.qs_:
+            self._qlayout(q)
         for q in self.qs_:
             if q['state'] == 'ideation':
                 q['meta'].add(f'{q["ideas"]} quick options')
@@ -1022,17 +1187,64 @@ class Page:
                 f'{o} QUESTION{"S" * (o != 1)} OPEN · {f} {QSTATES["finalized"].upper()}'
             self.h1.add(el('small', line))
 
+    def _qlayout(self, q):
+        """An open question's own pickers in their places (r1105): ideation with rows or setters puts its stage (what
+        `p.into(q)` added, or its option tiles) left and YOUR ANSWER right (Mark's A2), LOOKING AT under the stage;
+        polishing keeps its rows beside the preview and puts LOOKING AT under both. Its tools go after, full width."""
+        if q['state'] not in ('ideation', 'polishing'):
+            return
+        sec = q['el']
+        look = el('div', el('p', el('b', 'LOOKING AT'), ' · changes the view, never your answer', cls='kqlab'), q['look'],
+                  cls='kqlook') if q['views'] else None
+        if q['state'] == 'polishing' and not q['previews']:
+            # A question whose tool is its answer has no picture: its view goes, and with one answer and nothing else
+            # beside it, the answer's column hides too (Mark's M1 capture); the kit still reads the lit answer there.
+            side = next(k for k in sec.kids if isinstance(k, El) and k.attrs.get('class') == 'kqside')
+            side.kids.pop(0)
+            side.attrs['class'] = 'kqside kqside-one'
+            if len(q['answers']) == 1 and len(q['chs'].kids) == 1:
+                side.attrs['hidden'] = True
+        at, put = q['base'], [look]
+        if q['state'] == 'ideation' and (q['optrow'] or q['ans'].kids or q['views']):
+            extra = sec.kids[at:]
+            tiles = [q['switch'], q['count'], q['grid']]
+            at = sec.kids.index(q['switch'])
+            sec.kids[at:] = []
+            if q['optrow']:
+                q['ans'].kids.insert(0, q['optrow'])
+            ans = el('div', el('p', el('b', 'YOUR ANSWER'), cls='kqlab'), q['ans'], cls='kqans') if q['ans'].kids else None
+            stage = el('div', *([] if q['optrow'] else tiles), *extra, cls='kqstg')
+            put = [el('div', stage, ans, look, cls='kqlive' + (' kqlive-ans' if ans else ''))]
+        sec.kids[at:at] = [k for k in [*put, *q['tools']] if k is not None]
+
+    def _detach(self, node):
+        """Take node out of wherever on the page it was added."""
+        for e in self.root.walk():
+            if any(k is node for k in e.kids):
+                e.kids[:] = [k for k in e.kids if k is not node]
+                return
+
     def questions(self):
         """The questions as page.json and the upload carry them (r1021 contract): id, title, state, answers,
         picked and choices, each as the card stores it; a polishing question's previews, each {file (its uploaded name
         under files/, once bundle() ran), src (the shot as given to preview()), answer, when, kind, sha256, by, t} from
         its capture record (kind None with no record; sha256 is the source shot's, as the record has it, since the
         upload re-encodes pictures); did and new where given (r1043 contract); suggest_close, the thread's why, where
-        given (r1095)."""
+        given (r1095). r1105: a toggle or range choice carries its kind (a pick none), a range {min, max, step, unit,
+        today} and a number picked in place of options; views [{key, label, options, picked}], parts [{id, name, one}]
+        and shown where given."""
+        def choice(c):
+            if c.get('kind') == 'range':
+                return {k: c[k] for k in ('id', 'title', 'kind', 'min', 'max', 'step', 'unit', 'today', 'picked')}
+            return {'id': c['id'], 'title': c['title'], **({'kind': c['kind']} if c.get('kind') else {}),
+                    'options': [{'id': o, 'name': n} for o, n in c['options']], 'picked': c['picked']}
         return [{'id': q['id'], 'title': q['title'], 'state': q['state'],
                  'answers': [{'id': a, 'name': n} for a, n in q['answers']], 'picked': list(q['picked']),
-                 'choices': [{'id': c['id'], 'title': c['title'], 'options': [{'id': o, 'name': n} for o, n in c['options']],
-                              'picked': c['picked']} for c in q['choices']],
+                 'choices': [choice(c) for c in q['choices']],
+                 **({'views': [{'key': v['key'], 'label': v['label'], 'options': [{'id': o, 'name': n} for o, n in v['options']],
+                                'picked': v['picked']} for v in q['views']]} if q['views'] else {}),
+                 **({'parts': [{'id': i, 'name': n, 'one': o} for i, n, o in q['parts']]} if q['parts'] else {}),
+                 **({'shown': q['shown']} if q['shown'] else {}),
                  **({'previews': [{'file': self.picnames_.get(v['src']) if v['src'] else None, **v} for v in q['prevs_']]}
                     if q['state'] == 'polishing' else {}),
                  **({'did': q['did']} if q['did'] else {}), **({'new': True} if q['new'] else {}),

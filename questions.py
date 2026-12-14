@@ -52,6 +52,43 @@ p.today('The flame holds steady at rest.', draw='straight')
 p.idea('E1', 'A slow pulse', 'The flame breathes in and out at rest.', draw='flare')
 p.idea('E2', 'A flicker', 'The flame jitters at rest.', draw='bend')
 p.idea('E3', 'Out at rest', 'The flame goes out when the ship coasts.', draw='sparks')
+# EDIT: a question whose answer is the kit's own pickers beside one live stage (r1105). shown= says in one line why it is
+# shown this way. q.row('answer', ...) is the options themselves in place of tiles (TODAY first, several may be picked
+# to polish); q.row() and q.toggle() are finer choices in YOUR ANSWER; q.view() is LOOKING AT, which changes only what
+# the stage shows and is never his answer. when='Q6.answer=G2 Q6.speed=fast' shows a layer for those picks.
+q6 = p.question('Q6', 'How long does the flame trail?', 'ideation', why='Long enough to read speed, short enough to see past.',
+                shown='a live stage, because the trail, its tint and the sparks change each other')
+q6.row('answer', 'TRAIL', [('G1', 'Short'), ('G2', 'Long'), ('G3', 'Fades out')], today='A fixed short flame.')
+q6.row('tint', 'TINT', [('blue', 'Blue'), ('gold', 'Gold')], today='blue')
+q6.toggle('sparks', 'AT THE TIP', 'Sparks')
+q6.view('speed', 'SPEED', [('slow', 'Cruising'), ('fast', 'Full burn')])
+with p.into(q6):
+    st = p.stage('600x220', bar=False)
+    st.layer('fx', id='trail')
+    st.word('full burn', at=(470, 40), when='Q6.speed=fast')
+
+# EDIT: a polishing answer judged part by part (parts=, Keep / Change / Drop): a part on Change sends the whole question
+# round again and greys BUILD; a Drop leaves that part out of the build. Numbers are q.range() sliders beside the
+# preview (the value he leaves is the answer, today's value marked), an on/off a q.toggle().
+q7 = p.question('Q7', 'Is the stretched flame ready to build?', 'polishing', why='Judge each part against the render.',
+                shown='parts to judge, because the look is three changes at once', answers=[('B1', 'Flame stretches with speed')],
+                parts=[('K1', 'The core', 'white-hot near the nozzle'), ('K2', 'The fringe', 'a blue edge that frays'),
+                       ('K3', 'Heat shimmer', 'the stars bend behind the flame')])
+q7.range('flick', 'FLICKER', 0, 1, 0.05, 's', 0.45)
+q7.toggle('glow', 'HULL', 'Lights the hull', on=True)
+p.preview('shots/b1-1.png', answer='B1')
+
+# EDIT: a big tool open inside a question (q.tool(): a mixer or a cost chart): the state he leaves it in is his answer,
+# and it travels as the question's parts. A polishing question with a tool needs no preview.
+q8 = p.question('Q8', 'What should a flame upgrade cost?', 'polishing', answers=[('D1', 'One piece per level')],
+                shown='the cost chart, because the answer is a set of prices')
+q8.tool(p.costs({'title': 'Flame upgrades', 'unit': '', 'group': {'name': 'TIER', 'min': 0, 'max': 3},
+                 'resources': [{'key': 'ore', 'name': 'ORE', 'color': 'rgb(255,180,94)'}, {'key': 'pyre', 'name': 'PYRE', 'color': 'rgb(255,122,77)'}],
+                 'kinds': {'up': {'name': 'An upgrade, a piece per level', 'color': '#9b8cff'}},
+                 'rows': [{'id': 'flame', 'name': 'FLAME', 'group': 1, 'segs': [
+                     {'id': 'flame.L1', 'kind': 'up', 'costs': {'ore': 20, 'pyre': 5}},
+                     {'id': 'flame.L2', 'kind': 'up', 'costs': {'ore': 40, 'pyre': 15}}]}]},
+                id='flamecost', src='flamecost-data'))
 p.picks(format='THRUSTER LOOK R3: {items}')
 
 # EDIT: the draw functions, one per idea and today tile, each on a 300 x 150 field.
@@ -61,6 +98,19 @@ const ship = (c, a) => { c.save(); c.translate(170, 75); c.rotate(a); c.fillStyl
 const jet = (c, a, bend, len, col) => { c.save(); c.translate(170 - Math.cos(a) * 10, 75 - Math.sin(a) * 10); c.rotate(a); c.strokeStyle = col; c.lineCap = 'round';
   for (let k = 0; k < 3; k++) { c.lineWidth = 9 - k * 3; c.globalAlpha = .35 + k * .3; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-len / 2, 0, -len, bend * len * .5); c.stroke(); } c.restore(); };
 const turn = t => Math.sin(t * 1.3) * (Mock.state.turn === 'hard' ? 1 : .6);
+// Q6's live stage follows its picks: Mock.q('Q6') is what is lit (answer: the option on show), every frame.
+const trail = document.getElementById('trail');
+Mock.frame(t => {
+  const q = Mock.q('Q6'), c = trail.getContext('2d'), w = trail.width, h = trail.height;
+  if (!q) return;
+  const len = { today: .2, G1: .25, G2: .5, G3: .4 }[q.answer] * (q.view.speed === 'fast' ? 1.25 : 1) * w;
+  c.fillStyle = '#070b17'; c.fillRect(0, 0, w, h);
+  const x0 = w * .82, y = h / 2, g = c.createLinearGradient(x0, 0, x0 - len, 0), col = q.choices.tint === 'gold' ? '255,210,122' : '143,212,255';
+  g.addColorStop(0, `rgba(${col},1)`); g.addColorStop(1, `rgba(${col},${q.answer === 'G3' ? 0 : .5})`);
+  c.fillStyle = g; c.beginPath(); c.moveTo(x0, y - 10); c.lineTo(x0 - len, y - 3 - Math.sin(t * 9) * 2); c.lineTo(x0 - len, y + 3 + Math.sin(t * 7) * 2); c.lineTo(x0, y + 10); c.fill();
+  c.fillStyle = '#d9dee8'; c.beginPath(); c.moveTo(x0 + 44, y); c.lineTo(x0, y - 18); c.lineTo(x0 + 8, y); c.lineTo(x0, y + 18); c.fill();
+  if (q.choices.sparks === 'on') { c.fillStyle = '#ffd27a'; for (let i = 0; i < 16; i++) { const u = (t * .8 + i / 16) % 1; c.fillRect(x0 - len - u * 50, y + Math.sin(i * 7.3) * u * 30, 2, 2); } }
+});
 Mock.ideas({
   straight(c, t) { sky(c); const a = turn(t); ship(c, a); jet(c, a, 0, 60, '#8fd4ff'); },
   bend(c, t) { sky(c); const a = turn(t); ship(c, a); jet(c, a, -Math.cos(t * 1.3) * .8, 60, '#8fd4ff'); },

@@ -517,6 +517,78 @@ class Builder(unittest.TestCase):
         self.assertEqual([lab for lab, _ in p.items()], ['Q2', 'Q3', 'C1', 'C2', 'C3', 'ALL'])  # open questions take notes
         self.assertNotIn('questions', self.page().meta())
 
+    def test_question_holds_the_kits_own_pickers(self):
+        # r1105: an ideation question's options as a row beside one live stage, its finer rows and toggle in YOUR
+        # ANSWER, LOOKING AT under the stage; a polishing one's slider and parts beside the preview; a tool inside
+        p = Page('X', round=1, assets=self.dir, app_css=False)
+        q1 = p.question('Q1', 'T', 'ideation', shown='a live stage, because the choices change each other')
+        q1.row('answer', 'HOW HARD', [('R1', 'Solid'), ('R2', 'Breaker'), ('R3', 'Ball')], today='Shoves only.')
+        q1.row('part', 'PART-FILLED', [('Z1', 'Half'), ('Z2', 'Small count more')], today='Z1')
+        q1.toggle('plow', 'A KILL', 'Punch through')
+        q1.view('ship', 'YOUR SHIP', [('T0', 'Bruiser'), ('T2', 'Breaker')], picked='T2')
+        with p.into(q1):
+            p.stage('400x200').word('hit', at=(10, 10), when='Q1.answer=R2 Q1.ship=T2')
+        self.record()
+        q2 = p.question('Q2', 'U', 'polishing', answers=[('B1', 'b')], parts=[('K1', 'Core', 'hot'), ('K2', 'Fringe', 'frays')])
+        q2.range('gap', 'GAP', 0, 1, 0.05, 'u', 0.45, value=0.3)
+        p.preview('shot.png', answer='B1')
+        h = p.render()
+        live = h[h.index('class="kqlive kqlive-ans"'):]
+        self.assertLess(live.index('class="kqstg"'), live.index('class="kqans"'))
+        self.assertLess(live.index('data-when="Q1.answer=R2 Q1.ship=T2"'), live.index('class="kqans"'))  # the stage left
+        self.assertLess(live.index('class="kqans"'), live.index('class="kqlook"'))
+        self.assertLess(h.index('data-qc="answer"'), h.index('data-qc="part"'))  # the options row first
+        self.assertIn('data-qo="today"', h)
+        self.assertNotIn('class="kiswitch"', h[h.index('id="kq-Q1"'):h.index('id="kq-Q2"')])  # no tiles
+        self.assertIn('<b>SHOWN AS</b>', h)
+        self.assertIn('data-qtog="plow"', h)
+        self.assertIn('data-qv="ship"', h)
+        self.assertIn('data-qr="gap"', h)
+        self.assertIn('data-qverd="K2"', h)
+        qs = {q['id']: q for q in p.questions()}
+        self.assertEqual(qs['Q1']['answers'], [{'id': 'R1', 'name': 'Solid'}, {'id': 'R2', 'name': 'Breaker'}, {'id': 'R3', 'name': 'Ball'}])
+        self.assertEqual(qs['Q1']['choices'], [
+            {'id': 'part', 'title': 'PART-FILLED', 'options': [{'id': 'Z1', 'name': 'Half'}, {'id': 'Z2', 'name': 'Small count more'}], 'picked': 'Z1'},
+            {'id': 'plow', 'title': 'A KILL', 'kind': 'toggle', 'options': [{'id': 'on', 'name': 'Punch through'}, {'id': 'off', 'name': 'off'}], 'picked': 'off'}])
+        self.assertEqual(qs['Q1']['views'], [{'key': 'ship', 'label': 'YOUR SHIP', 'options': [{'id': 'T0', 'name': 'Bruiser'}, {'id': 'T2', 'name': 'Breaker'}], 'picked': 'T2'}])
+        self.assertEqual(qs['Q1']['shown'], 'a live stage, because the choices change each other')
+        self.assertEqual(qs['Q2']['choices'], [{'id': 'gap', 'title': 'GAP', 'kind': 'range', 'min': 0, 'max': 1, 'step': 0.05, 'unit': 'u', 'today': 0.45, 'picked': 0.3}])
+        self.assertEqual(qs['Q2']['parts'], [{'id': 'K1', 'name': 'Core', 'one': 'hot'}, {'id': 'K2', 'name': 'Fringe', 'one': 'frays'}])
+        self.assertNotIn('views', qs['Q2'])
+
+    def test_question_tool_takes_a_cost_chart_inside(self):
+        p = Page('X', round=1, assets=self.dir, app_css=False)
+        p.lede('first')
+        q = p.question('Q1', 'T', 'polishing', answers=[('D1', 'd')], shown='the cost chart, because it is prices')
+        q.tool(p.costs({'title': 't', 'rows': []}, id='c1', src='c1-data'))
+        h = p.render()
+        self.assertEqual(h.count('class="costchart"'), 1)
+        block = h[h.index('id="kq-Q1"'):]
+        self.assertIn('data-qpart="costs:c1" class="kqtool"', block)
+        self.assertLess(block.index('class="kqtool"'), block.index('class="costchart"'))
+        self.assertIn('class="kqside kqside-one" hidden', block)  # no preview: the tool is the answer
+
+    def test_question_pickers_refuse_what_the_card_would(self):
+        def q(state='ideation'):
+            p = Page('X', round=1, assets=self.dir, app_css=False)
+            return p, p.question('Q1', 'T', state, **({'answers': [('B1', 'b')]} if state == 'polishing' else {}))
+        cases = [
+            (lambda: q()[1].row('a b', 'X', [('1', 'one')]), 'a key is up to 12'),
+            (lambda: (lambda b: (b.row('k', 'X', [('1', 'a')]), b.toggle('k', 'Y', 'w')))(q()[1]), 'used twice'),
+            (lambda: q('polishing')[1].row('answer', 'X', [('1', 'a')]), 'its answers are question(answers=...)'),
+            (lambda: (lambda b: (b.row('answer', 'X', [('R1', 'a')]), b.row('answer', 'X', [('R2', 'a')])))(q()[1]), 'once'),
+            (lambda: q()[1].range('g', 'G', 0, 1, 0.1, 'u', 2), 'lie between'),
+            (lambda: q()[1].view('v', 'V', [('a', 'A')], picked='b'), 'picked one of their ids'),
+            (lambda: q()[1].tool(None), 'p.mixer() or p.costs()'),
+            (lambda: Page('X', round=1).question('Q1', 'T', 'closed', why='w').row('k', 'K', [('1', 'a')]), 'goes in an open question'),
+            (lambda: Page('X', round=1).question('Q1', 'T', 'ideation', parts=[('K1', 'a', 'b')]), "a polishing answer's"),
+            (lambda: Page('X', round=1).question('Q1', 'T', 'ideation', shown='x' * 241), 'up to 240'),
+        ]
+        for fn, words in cases:
+            with self.assertRaises(SystemExit, msg=words) as e:
+                fn()
+            self.assertIn(words, str(e.exception))
+
     def record(self, name='shot.png', kind='game-render', sha=None):
         data = (self.dir / name).read_bytes()
         (self.dir / f'{name}.real.json').write_text(json.dumps({'kind': kind, 'sha256': sha or __import__('hashlib').sha256(data).hexdigest(),
@@ -600,7 +672,7 @@ class Builder(unittest.TestCase):
             (lambda p: p.question('Q1', 'T', 'closed'), 'why='),
             (lambda p: p.question('Q1', 'T', 'finalized', answers=[('A1', 'a'), ('A2', 'b')]), 'picked='),
             (lambda p: p.question('Q1', 'T', 'polishing', answers=[('A1', 'a'), ('A2', 'b'), ('A3', 'c')]), 'one or two'),
-            (lambda p: p.question('Q1', 'T', 'ideation', choices=[('c', 'C', [('x', 'x')])]), 'finer choices wait'),
+            (lambda p: p.question('Q1', 'T', 'ideation', answers=[('A1', 'a')]), 'nothing is picked yet'),
             (lambda p: (p.question('Q1', 'T', 'closed', why='w'), p.question('Q1', 'U', 'closed', why='w')), 'two questions'),
             (lambda p: (p.question('Q1', 'T', 'closed', why='w'), p.idea('A1', 'a', 'one', draw='d')), 'ideation question'),
             (lambda p: (p.question('Q1', 'T', 'polishing', answers=[('A1', 'a')]), p.preview('shot.png', answer='Z9')), 'not one of its answers'),
