@@ -608,6 +608,21 @@
     keymap.__escStills = () => { if (lb && lb.classList.contains('on')) { lb.classList.remove('on'); return true; } return false; };
   }
 
+  // pagekit's figure() of a clip leaves .kvid[data-video] for its <video>, and sound() a button[data-sound] that plays
+  // its clip and stops it on a second press. A script run again finds them filled and leaves them.
+  function wireClips() {
+    $$('.kvid[data-video]').forEach(b => { if (!b.firstChild) b.replaceChildren(videoEl(b.dataset.video)); });
+    const playing = new Map();
+    document.addEventListener('click', e => {
+      const b = e.target.closest('button[data-sound]');
+      if (!b) return;
+      const was = playing.get(b);
+      if (was) { was.stop(0.08); return; }
+      b.classList.add('on');
+      playing.set(b, playClip(b.dataset.sound, { onend: () => { playing.delete(b); b.classList.remove('on'); } }));
+    }, on);
+  }
+
   // Hosted, an ask goes to the board's shell, which sends it to the thread; standalone (a local
   // check) it copies its text.
   const ASKS = {
@@ -1111,7 +1126,7 @@
     }, on);
     wireItems(); wireFlips(); wireGeneral(); wireIdeas(); wireSwitches(); wireQuestions();
     if (HOSTED) wireHost();
-    wireStagebars(); wirePhone(); wireCompare(); wireStills(); wireInsets();
+    wireStagebars(); wirePhone(); wireCompare(); wireStills(); wireInsets(); wireClips();
     addEventListener('resize', fit, on); fit();
     $$('.stage > img.hudl').forEach(i => { if (!i.complete) i.addEventListener('load', layout, on); });
     if (document.fonts) document.fonts.ready.then(() => { if (!run.signal.aborted) layout(); });
@@ -1852,7 +1867,7 @@
   }
   // One voice of a clip: vol (0..), rate (pitch goes with it), at (seconds from now), offset (into the clip), fade
   // (seconds of fade-in), loop. Returns { stop(fade), el }.
-  function playClip(name, { vol = 1, rate = 1, at = 0, offset = 0, fade = 0, loop = false } = {}) {
+  function playClip(name, { vol = 1, rate = 1, at = 0, offset = 0, fade = 0, loop = false, onend = null } = {}) {
     const a = clipEl(name), ac = unlock();
     a.loop = loop; a.playbackRate = rate; a.preservesPitch = false;
     let g = null;
@@ -1864,6 +1879,7 @@
       done = true; clearTimeout(timer); voices.delete(v); a.pause();
       if (g) g.disconnect();
       a.removeAttribute('src'); a.load();
+      if (onend) onend();
     };
     const v = {
       el: a,

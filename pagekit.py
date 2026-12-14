@@ -77,6 +77,17 @@ class El:
         return f'<{self.tag}{a}>{inner}</{self.tag}>'
 
 
+def _texts(e):
+    """Every piece of words under an element, scripts and styles left out."""
+    if e.tag in ('script', 'style'):
+        return
+    for k in e.kids:
+        if isinstance(k, El):
+            yield from _texts(k)
+        else:
+            yield str(k)
+
+
 def el(tag, *kids, cls=None, **attrs):
     """Any element, for layout the components do not cover: el('p', 'words', cls='hint')."""
     return El(tag, *kids, cls=cls, **attrs)
@@ -228,17 +239,41 @@ QDID = {'MOVED TO POLISHING': ('polishing', 'ideation'), 'STAYS IN IDEATION': ('
 # the stamp each puts under the picture, kind only (Mark's G4, r1044).
 QKINDS = {'game-render': '✓ GAME RENDER', 'game-film': '✓ GAME FILM', 'page-capture': '✓ REAL PAGE CAPTURE'}
 VIDEO_EXTS = ('mp4', 'webm')  # a polishing preview shot with one of these is a film (build.py's VIDEO)
+# A report (Page(kind='report')): a write-up the board holds its job on until the reviewer opens it (README: Reports).
+KINDS = (None, 'report')
+READ_WPM = 220  # words a minute for a report's reading time; the board's card shows the same sum (Contract B, r1078)
+REPORT_V = 1  # the version of the #mock-report block the board reads
+# What a report holds, by the words its header and the board's card use for each count.
+HAS = (('pictures', 'picture'), ('clips', 'clip'), ('sounds', 'sound'), ('tables', 'table'), ('charts', 'chart'))
+FONTS = ('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700'
+         '&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">\n')
 
 
 class Page:
-    def __init__(self, title, round=None, sub=None, heading=None, width=None, app_css=True, assets='.', phase=None):
+    def __init__(self, title, round=None, sub=None, heading=None, width=None, app_css=None, assets='.', phase=None,
+                 kind=None, rev=None):
         """title: the browser title and the page's name in every send; round: the review round (a new
         one starts the saved picks afresh); sub: the line under the heading; app_css: the project's
-        @@APP_CSS@@ (its add-on) for mocks drawn from the app's own classes; assets: the folder
-        pictures and files are read from; phase: 'ideas' or 'polish' for a prototype's round (README:
-        Two phases), None for any other page."""
+        @@APP_CSS@@ (its add-on) for mocks drawn from the app's own classes (default on, off on a report);
+        assets: the folder pictures and files are read from; phase: 'ideas' or 'polish' for a prototype's
+        round (README: Two phases), None for any other page; kind='report' with rev=N: a report, revision N
+        (README: Reports), whose sections and summary take the place of picks."""
         if phase not in (None, *PHASES):
             raise SystemExit(f'phase {phase!r}: ideas, polish or None')
+        if kind not in KINDS:
+            raise SystemExit(f'kind {kind!r}: report or None')
+        if kind == 'report':
+            if round is not None or phase:
+                raise SystemExit('a report counts revisions, not rounds: Page(title, kind="report", rev=N)')
+            rev = 1 if rev is None else rev
+            if not isinstance(rev, int) or rev < 1:
+                raise SystemExit(f'rev {rev!r}: a whole number from 1')
+            round = rev
+        elif rev is not None:
+            raise SystemExit('rev= is a report\'s: Page(title, kind="report", rev=N)')
+        self.kind, self.rev = kind, rev
+        self.secs_, self.sum_ = [], None
+        app_css = (kind != 'report') if app_css is None else app_css
         self.phase = phase
         self.ideas_, self.kept_, self.groups_ = None, None, []
         self.qs_, self.q_, self.qdone = [], None, False
@@ -246,8 +281,15 @@ class Page:
         self.title, self.round_n, self.assets = title, round, Path(assets)
         self.css_, self.js_, self.late_, self.head_, self.parts, self.app_css = [], [], [], [], [], app_css
         self.lineup = None
-        self.root = el('div', cls='page', style=f'max-width:{width}px' if width else None)
-        self.h1 = self.root.add(el('h1', heading or title.upper(), *([el('small', sub)] if sub else [])))
+        self.root = el('div', cls='page krp' if kind else 'page', style=f'max-width:{width}px' if width else None)
+        if kind == 'report':
+            self.part('REPORT')
+            self.rph = self.root.add(el('header', el('p', cls='krpkk'), cls='krph'))
+            self.h1 = self.rph.add(el('h1', heading or title))
+            if sub:
+                self.rph.add(el('p', sub, cls='krpfrom'))
+        else:
+            self.h1 = self.root.add(el('h1', heading or title.upper(), *([el('small', sub)] if sub else [])))
         if phase == 'polish':
             self.root.add(el('div', el('b', 'POLISH'), el('span', POLISH_WORDS), cls='kphase polish'))
         self.at = [self.root]
@@ -300,6 +342,109 @@ class Page:
 
     def hint(self, text):
         return self.add(el('p', text, cls='hint'))
+
+    def text(self, words):
+        """Running text: a paragraph, or a bullet list from a list of lines. raw() keeps <b> and <i> in it."""
+        if isinstance(words, (list, tuple)):
+            return self.add(el('ul', *[el('li', w) for w in words], cls='ktext'))
+        return self.add(el('p', words, cls='ktext'))
+
+    # ---- reports (README: Reports)
+    def _report(self, what):
+        if self.kind != 'report':
+            raise SystemExit(f'{what} is a report\'s: Page(title, kind="report", rev=N)')
+
+    def summary(self, lines):
+        """A report's SUMMARY box, before its first section: what the reviewer should take away, a line each.
+        The board shows the first line on the card while the report waits."""
+        self._report('summary()')
+        if self.sum_ is not None or self.secs_:
+            raise SystemExit('a report has one summary, before its first section')
+        if isinstance(lines, str) or not lines:
+            raise SystemExit('summary() takes a list of lines')
+        self.sum_ = list(lines)
+        return self.root.add(el('section', el('h4', 'Summary'), el('ul', *[el('li', ln) for ln in lines]), cls='krpsum'))
+
+    def section(self, title, changed=None):
+        """A report's next section, numbered and in its contents list; what follows goes into it, up to the next one.
+        changed: on a later revision, what this revision changed in it (marked CHANGED IN REV N). Returns its body."""
+        self._report('section()')
+        if len(self.at) > 1 + bool(self.secs_):
+            raise SystemExit('section() starts a section at the top of a report, never inside a with p.into() block')
+        if changed and self.rev == 1:
+            raise SystemExit('changed= marks what a later revision changed: rev 1 has nothing before it')
+        n = len(self.secs_) + 1
+        sid = f's{n}'
+        sec = self.root.add(el('section', el('h2', el('i', str(n)), title), cls='krps krpchg' if changed else 'krps', id=sid))
+        body = sec.add(el('div', cls='krpin'))
+        if changed:
+            body.add(el('p', el('b', f'CHANGED IN REV {self.rev}'), el('span', changed), cls='krpct'))
+        self.secs_.append((sid, title, changed or None))
+        self.at = [self.root, body]
+        return body
+
+    def figure(self, path, caption='', name=None, w=720):
+        """One picture or clip (.mp4, .webm: plays muted on a loop, with its controls) at the column's width, with a
+        caption; name is the caption's bold lead (Before.)."""
+        cap = el('figcaption', *([el('b', name), ' '] if name else []), caption) if (caption or name) else None
+        if str(path).rsplit('.', 1)[-1].lower() in VIDEO_EXTS:
+            key = self._clipkey(path, self.videos_)
+            self.videos({key: path})
+            return self.add(el('figure', el('div', cls='kvid', data_video=key), cap, cls='kfig'))
+        return self.add(el('figure', img(path, alt=name or caption or Path(str(path)).stem, w=w), cap, cls='kfig'))
+
+    def sound(self, path, name, caption=''):
+        """A sound clip as a row: a play button, its name and a line on when it plays. Plays on press."""
+        key = self._clipkey(path, self.sounds_)
+        self.sounds({key: path})
+        return self.add(el('div', el('button', type='button', data_sound=key, aria_label=f'Play {name}'), el('b', name),
+                           el('i', cls='wave'), el('small', caption), cls='ksound'))
+
+    @staticmethod
+    def _clipkey(path, have):
+        stem = re.sub(r'[^a-z0-9]+', '-', Path(str(path)).stem.lower()).strip('-') or 'clip'
+        key, n = stem, 1
+        while key in have and have[key] != path:
+            n += 1
+            key = f'{stem}-{n}'
+        return key
+
+    def _report_body(self):
+        """The report's header line, contents list and #mock-report block, once per render."""
+        if self.items_ or self.qs_ or self.ideas_ or self.kept_ or any('picks' == e.attrs.get('class') for e in self.root.walk()):
+            raise SystemExit('a report has no picks, items or questions: it is read, and the reviewer answers in the card\'s chat')
+        if not self.secs_:
+            raise SystemExit('a report needs at least one section()')
+        for e in self.root.walk():
+            if getattr(e, 'krpdrawn', False):
+                return
+        body = [self.sum_ and next(e for e in self.root.kids if isinstance(e, El) and e.attrs.get('class') == 'krpsum')]
+        body += [e for e in self.root.kids if isinstance(e, El) and e.attrs.get('id') in {s for s, _, _ in self.secs_}]
+        words = sum(len(re.findall(r"[\w'’.%#/-]+", re.sub(r'<[^>]+>', ' ', t))) for b in body if b for t in _texts(b))
+        has = dict.fromkeys((k for k, _ in HAS), 0)
+        for e in self.root.walk():
+            c = str(e.attrs.get('class', '')).split()
+            src = str(e.attrs.get('src', ''))
+            has['pictures'] += e.tag == 'img' and src.startswith('@@IMG:')
+            has['clips'] += bool(e.attrs.get('data_video')) or 'flip' in c
+            has['sounds'] += 'ksound' in c
+            has['tables'] += e.tag == 'table'
+            has['charts'] += 'bars' in c or 'costchart' in c
+        mins = max(1, -(-words // READ_WPM))
+        line = ' · '.join(f'{n} {one if n == 1 else many}' for many, one in HAS for n in [has[many]] if n)
+        self.rph.kids[0].kids = [el('b', 'REPORT' + (f' · REV {self.rev}' if self.rev > 1 else '')),
+                                 el('small', f'{mins} min read' + (f' · {line}' if line else ''))]
+        toc = el('nav', el('h4', 'Contents'), el('ol', *[
+            el('li', el('a', el('i', str(i + 1)), t, *([el('em', 'CHANGED')] if ch else []), href=f'#{sid}', data_rpgo=sid),
+               cls='krpchg' if ch else None) for i, (sid, t, ch) in enumerate(self.secs_)]), cls='krptoc')
+        toc.krpdrawn = True
+        first = next(i for i, e in enumerate(self.root.kids) if isinstance(e, El) and e.attrs.get('id') == 's1')
+        self.root.kids.insert(first, toc)
+        flat = lambda t: re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', html.unescape(str(t)))).strip()
+        block = {'v': REPORT_V, 'title': self.title, 'rev': self.rev, 'summary': [flat(s) for s in self.sum_ or []],
+                 'words': words, 'has': has,
+                 'sections': [{'id': sid, 'title': flat(t), 'changed': ch} for sid, t, ch in self.secs_]}
+        self.root.add(el('script', raw(json.dumps(block).replace('<', '\\u003c')), type='application/json', id='mock-report'))
 
     def round(self, changed='', new='', dropped='', words=None):
         """The round banner: what changed since the last round, by label; each label jumps to its item."""
@@ -442,7 +587,7 @@ class Page:
     def _place_general(self):
         """The general-notes box where the page placed none: after the notes beside the picks, else just
         before the picks, else at the end. A size lineup has no page body, so its box sits in the SIZE CHANGES panel."""
-        if self.general_ is not None:
+        if self.general_ is not None or self.kind == 'report':
             return
         box = self._general_box()
         if self.lineup:
@@ -461,9 +606,9 @@ class Page:
         host.kids.insert(i, box)
 
     # ---- numbers
-    def _bars(self, rows, good=False):
+    def _bars(self, rows, good=False, title=None):
         top = max(abs(float(r[1])) for r in rows) or 1
-        out = el('div', cls='bars good' if good else 'bars')
+        out = el('div', *([el('h5', title)] if title else []), cls='bars good' if good else 'bars')
         for r in rows:
             n, v = r[0], float(r[1])
             shown = r[2] if len(r) > 2 and r[2] is not None else r[1]
@@ -471,9 +616,9 @@ class Page:
                        el('b', shown), cls='row', data_when=r[3] if len(r) > 3 else None))
         return out
 
-    def bars(self, rows, good=False):
-        """One number across options, a row each: (name, value[, words shown[, when]])."""
-        return self.add(self._bars(rows, good))
+    def bars(self, rows, good=False, title=None):
+        """One number across options, a row each: (name, value[, words shown[, when]]); title heads the chart."""
+        return self.add(self._bars(rows, good, title))
 
     def stats(self, head, rows, pick_rows=True):
         """A stat table. rows: (label, name, [value or (value, was), ...][, asks]); a value differing
@@ -1165,9 +1310,11 @@ class Page:
         self._questions()
         self._place_general()
         self._phase_check()
+        if self.kind == 'report':
+            self._report_body()
         if twice := self.asks_twice():
             raise SystemExit('; '.join(twice))
-        parts = [p for p in ('WEBAPP', 'PERF', 'SIZES', 'COSTS', 'MIXER') if p in self.parts]
+        parts = [p for p in ('WEBAPP', 'PERF', 'SIZES', 'COSTS', 'MIXER', 'REPORT') if p in self.parts]
         css = '\n'.join(['@@APP_CSS@@'] * bool(self.app_css) + ['@@KIT_CSS@@'] + [f'@@{p}_CSS@@' for p in parts] + self.css_)
         page_js = ''.join(f'\n<script>\n(() => {{\n{j}\n}})();\n</script>' for j in self.js_ + self.late_)
         body = self._lineup() if self.lineup else self.root.render()
@@ -1179,6 +1326,7 @@ class Page:
                 + ('' if hosted else '<meta name="claude:viewport-fit-sides" content="cover">\n')
                 + (f'<meta name="mock-round" content="{esc(self.round_n)}">\n' if self.round_n is not None else '')
                 + (f'<meta name="mock-phase" content="{self.phase}">\n' if self.phase else '')
+                + (FONTS if hosted and self.kind == 'report' else '')  # the board's own type; a framed page may load it
                 + ''.join(self.head_) + f'<style>\n{css}\n</style>\n\n' + body + '\n\n<script>\n@@KIT_JS@@\n</script>'
                 + ''.join(f'\n<script>\n@@{p}_JS@@\n</script>' for p in parts) + page_js + '\n')
 
@@ -1239,6 +1387,8 @@ class Page:
         self._place_general()
         m = {'title': self.title, 'round': self.round_n,
              'items': [{'label': lab, 'name': n} for lab, n in self.items_], 'ask': ask, 'by': by}
+        if self.kind:
+            m.update(kind=self.kind, rev=self.rev)
         if self.phase:
             m['phase'] = self.phase
         if self.qs_:
@@ -1265,7 +1415,10 @@ class Page:
         self._questions()
         self._place_general()
         bad = [lab for lab, _ in self.items_ if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]{0,11}', lab)]
-        if bad or not 1 <= len(self.items_) <= 40:
+        if self.kind == 'report':
+            self.render()  # refuses a report with picks or no sections before anything goes up
+            ask = ask or self.title  # the card's line for a waiting report is its title (Contract B, r1078)
+        elif bad or not 1 <= len(self.items_) <= 40:
             raise SystemExit(f'the board takes 1 to 40 items with short labels (E1, S2, A), the GENERAL NOTES box '
                              f'(ALL) among them: {bad or len(self.items_)}')
         text, files = self.bundle(addons=addons)
