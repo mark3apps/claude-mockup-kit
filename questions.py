@@ -31,8 +31,12 @@ for a in ('B1', 'B2'):
         p.preview(f'shots/{a.lower()}-{n}.{"mp4" if (a, n) == ("B2", "2") else "png"}', answer=a, when={'len': n})
 
 # EDIT: an ideation question: TODAY, then three to five quick options drawn in code.
-p.question('Q3', 'How does the flame show a turn?', 'ideation', why='Read the turn at a glance, without a readout.',
-           did=('STAYS IN IDEATION', 'You asked for more ideas: these four are new.'), new=True)
+q3 = p.question('Q3', 'How does the flame show a turn?', 'ideation', why='Read the turn at a glance, without a readout.',
+                did=('STAYS IN IDEATION', 'You asked for more ideas: these four are new.'), new=True)
+# EDIT: any picker inside a question (a choice row, a toggle, a verdict, a part) is his pick on it too: it lights
+# ANSWER as an option picked does, and its value rides in the page's state.
+with p.into(q3):
+    p.controls().choice('turn', 'TURN', [('soft', 'Gentle'), ('hard', 'Hard')], start='soft')
 p.today('The flame points straight back, whatever the turn.', draw='straight')
 p.idea('C1', 'The jet bends', 'The flame lags the turn and bends away from it.', draw='bend')
 p.idea('C2', 'One side flares', 'The outer nozzle burns brighter in a turn.', draw='flare')
@@ -56,7 +60,7 @@ const sky = c => { c.fillStyle = '#070b17'; c.fillRect(0, 0, W, H); for (let i =
 const ship = (c, a) => { c.save(); c.translate(170, 75); c.rotate(a); c.fillStyle = '#d9dee8'; c.beginPath(); c.moveTo(22, 0); c.lineTo(-14, -13); c.lineTo(-8, 0); c.lineTo(-14, 13); c.closePath(); c.fill(); c.restore(); };
 const jet = (c, a, bend, len, col) => { c.save(); c.translate(170 - Math.cos(a) * 10, 75 - Math.sin(a) * 10); c.rotate(a); c.strokeStyle = col; c.lineCap = 'round';
   for (let k = 0; k < 3; k++) { c.lineWidth = 9 - k * 3; c.globalAlpha = .35 + k * .3; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-len / 2, 0, -len, bend * len * .5); c.stroke(); } c.restore(); };
-const turn = t => Math.sin(t * 1.3) * .6;
+const turn = t => Math.sin(t * 1.3) * (Mock.state.turn === 'hard' ? 1 : .6);
 Mock.ideas({
   straight(c, t) { sky(c); const a = turn(t); ship(c, a); jet(c, a, 0, 60, '#8fd4ff'); },
   bend(c, t) { sky(c); const a = turn(t); ship(c, a); jet(c, a, -Math.cos(t * 1.3) * .8, 60, '#8fd4ff'); },
