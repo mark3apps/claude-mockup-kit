@@ -1288,7 +1288,10 @@
         b.after(row);
         return;
       }
-      Object.assign(qs[id], { press: null, touched: false, back: false, close: false });
+      // A question the thread suggests closing (r1095) comes with Close question lit and folds to its line: CONTINUE
+      // closes it unless he presses Keep open.
+      const sug = !!b.dataset.qsuggest;
+      Object.assign(qs[id], { press: null, touched: false, back: false, close: sug, sug });
       const row = qMk('div', 'kqrow'), read = qMk('span', 'read'), btns = qMk('span', 'btns');
       row.dataset.qrow = id;
       QBTN[s].forEach(([k, w]) => { const x = qMk('button', 'qbtn', w); x.type = 'button'; x.dataset.qbtn = k; btns.append(x); });
@@ -1372,14 +1375,15 @@
     if ((notes[id] || '').trim()) out.push(qMk('span', 'nt', '✎ your note on this question'));
     const prev = b.querySelector(':scope > .kqdid [data-qback]')?.dataset.qback;
     if (q.back) out.push(qMk('i', 'say', `goes back to ${(QW[prev] || 'where it was').toLowerCase()} with CONTINUE`));
-    else if (q.close) out.push(qMk('i', 'say', 'closes with CONTINUE'));
+    else if (q.close) out.push(qMk('i', 'say', q.sug ? 'closes with CONTINUE, as the thread suggests' : 'closes with CONTINUE'));
     else if (!btn) out.push(qMk('i', 'say wait', 'nothing lit yet: press one'));
     else if (!q.press) out.push(qMk('i', 'say', 'suggested from your picks'));
     read.replaceChildren(...out);
     row.querySelector('.btns').hidden = q.back || q.close;
     const cl = row.querySelector('[data-qclose]');
-    cl.textContent = q.close ? 'Keep it open' : 'Close question'; cl.hidden = q.back;
-    b.querySelector(':scope > .kqwords.close').hidden = !q.close;
+    cl.textContent = q.close ? (q.sug ? 'Keep open' : 'Keep it open') : 'Close question'; cl.hidden = q.back;
+    b.querySelector(':scope > .kqwords.close').hidden = !q.close || q.sug;
+    b.classList.toggle('kqfold', !!(q.sug && q.close));
     const bw = b.querySelector(':scope > .kqwords.back');
     if (bw) bw.hidden = !q.back;
     const bk = b.querySelector(':scope > .kqdid [data-qback]');
@@ -1410,7 +1414,7 @@
     const b = qBlock(id), q = qs[id];
     if (!b || !q) return '';
     if (q.back) { const w = qWords(id, 'back'); return `not what I meant${w ? `: "${w}"` : ''}`; }
-    if (q.close) { const w = qWords(id, 'close'); return `close question${w ? `: "${w}"` : ''}`; }
+    if (q.close) { const w = qWords(id, 'close'); return `close question${q.sug ? ' (the thread suggests it)' : ''}${w ? `: "${w}"` : ''}`; }
     const btn = qBtn(id);
     if (!btn) return '';
     const word = qBtnWord(q.state, btn);
@@ -1427,7 +1431,8 @@
         btn, touched: !!q.touched };
       if (btn) out.lit = q.press ? 'pressed' : 'suggested';
       if (q.back) out.back = { text: qWords(id, 'back') };
-      if (q.close) out.close = { text: qWords(id, 'close') };
+      if (q.close) out.close = { text: qWords(id, 'close'), ...(q.sug ? { suggested: true } : {}) };
+      else if (q.sug && (q.state === 'ideation' || q.state === 'polishing')) out.keep = true;
       if (q.reopen) out.reopen = true;
       return out;
     });
@@ -1470,7 +1475,7 @@
     q[w] = !q[w];
     if (q[w]) q[w === 'back' ? 'close' : 'back'] = false;
     qChanged(id);
-    if (q[w]) b.querySelector(`:scope > .kqwords.${w} textarea`)?.focus();
+    if (q[w] && !(w === 'close' && q.sug)) b.querySelector(`:scope > .kqwords.${w} textarea`)?.focus();
   }
   function qGoto(id) {
     const b = qBlock(id);
@@ -1648,6 +1653,7 @@
         if ('btn' in r || 'lit' in r) q.press = r.lit === 'pressed' && QBTN[q.state].some(([k]) => k === r.btn) ? r.btn : null;
         if (typeof r.touched === 'boolean') q.touched = r.touched;
         ['back', 'close'].forEach(w => {
+          if (w === 'close' && q.sug) { q.close = r.keep !== true || !!(r.close && typeof r.close === 'object'); return; }
           if (!(w in r) && !('btn' in r)) return;
           const on = !!(r[w] && typeof r[w] === 'object') && (w !== 'back' || !!b.querySelector(':scope > .kqdid'));
           q[w] = on;
