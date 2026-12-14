@@ -94,6 +94,7 @@ async function questionErrors(f, p) {
   const ids = await f.evaluate(() => [...document.querySelectorAll('.kqb[data-q]')].map(b => [b.dataset.q, b.dataset.qstate]));
   if (!ids.length) return errs;
   const last = t => p.evaluate(x => window.got.filter(m => m.type === x).pop(), t);
+  errs.push(...await innerPickErrors(f, p, last));
   const idea = ids.find(([, s]) => s === 'ideation');
   if (idea) {
     const [q] = idea, sel = `.kqb[data-q="${q}"]`;
@@ -249,6 +250,55 @@ async function questionErrors(f, p) {
     const r = await f.evaluate(x => { const b = document.querySelector(`.kqb[data-q="${x}"]`); return { fold: b.classList.contains('kqtick'), h: b.style.height }; }, q);
     if (!r.fold || r.h) errs.push(`the shell's restore of ${q}'s pressed ${k} did not come back folded at once (${JSON.stringify(r)})`);
     await p.evaluate(x => window.tell({ type: 'restore', state: {}, notes: {}, questions: [{ id: x, btn: null }] }), q); await p.waitForTimeout(60);
+  }
+  return errs;
+}
+
+// A pick inside an open question that is not one of its own options (a choice row, a toggle, a verdict; a part such as
+// a mixer, which reports only through Mock.refresh) touches it as its options do: ideation lights ANSWER dashed,
+// polishing BUILD, and hosted it reaches the shell as touched with that button suggested. Runs first, on untouched
+// questions.
+async function innerPickErrors(f, p, last) {
+  const errs = [];
+  const lit = q => f.evaluate(x => [...document.querySelectorAll(`.kqb[data-q="${x}"] > .kqrow [data-qbtn]`)].filter(b => b.classList.contains('sug') || b.classList.contains('on')).map(b => b.dataset.qbtn).join(' '), q);
+  const want = st => st === 'ideation' ? 'answer' : 'build';
+  const shell = async (q, k, how) => {
+    if (!p) return;
+    const m = ((await last('state'))?.questions || []).find(x => x.id === q);
+    if (!m || m.touched !== true || m.btn !== k || m.lit !== 'suggested') errs.push(`${how} inside ${q} did not reach the shell as touched with ${k} suggested (${JSON.stringify(m)})`);
+  };
+  const pick = await f.evaluate(() => {
+    const b = [...document.querySelectorAll('.kqb[data-q]:not(.kqfold):not(.kqtick)')].find(x => (x.dataset.qstate === 'ideation' || x.dataset.qstate === 'polishing') && x.querySelector('.seg[data-pick] button[data-v]:not([aria-pressed="true"]), .tog[data-pick]'));
+    if (!b) return null;
+    const x = b.querySelector('.seg[data-pick] button[data-v]:not([aria-pressed="true"]), .tog[data-pick]');
+    x.setAttribute('data-shot-inner', '');
+    return [b.dataset.q, b.dataset.qstate];
+  });
+  if (pick) {
+    const [q, st] = pick, was = await lit(q);
+    await f.click('[data-shot-inner]'); await f.waitForTimeout(200);
+    const now = await lit(q);
+    if (now !== want(st) || was === now) errs.push(`a picker inside ${q} did not light ${want(st).toUpperCase()} dashed (${was || 'none'} → ${now || 'none'})`);
+    if (await f.evaluate(x => document.querySelector(`.kqb[data-q="${x}"]`).classList.contains('kqtick'), q)) errs.push(`a picker inside ${q} folded it: only a press folds`);
+    await shell(q, want(st), 'a picker');
+  }
+  const part = await f.evaluate(() => {
+    const b = [...document.querySelectorAll('.kqb[data-q]:not(.kqfold):not(.kqtick)')].find(x => x.dataset.qstate === 'polishing' && !x.querySelector('[data-shot-inner]'));
+    if (!b) return null;
+    let v = 0;
+    Mock.hostPart('shotprobe', { label: '', get: () => ({ v }), set: o => { v = o && o.v || 0; }, said: () => '' });
+    window.shotProbe = () => { v++; Mock.refresh(); };
+    return b.dataset.q;
+  });
+  if (part) {
+    const was = await lit(part);
+    await f.evaluate(() => Mock.refresh()); await f.waitForTimeout(100);
+    if (await lit(part) !== was) errs.push(`a part's refresh with nothing changed touched ${part}`);
+    await f.click(`.kqb[data-q="${part}"] h3`);
+    await f.evaluate(() => window.shotProbe()); await f.waitForTimeout(200);
+    const now = await lit(part);
+    if (now !== 'build' || was === now) errs.push(`a part changed inside ${part} did not light BUILD dashed (${was || 'none'} → ${now || 'none'})`);
+    await shell(part, 'build', 'a part');
   }
   return errs;
 }

@@ -307,7 +307,10 @@ A prototype's page lists its questions in order, each in the state the card hold
 Under each open question one row of buttons says what Mark wants of it (r1043): IDEATE MORE or ANSWER in ideation,
 IDEATE, POLISH MORE or BUILD in polishing, and a quiet Close question. The page lights the likely one dashed from his
 picks ("suggested from your picks"): ideation with an option picked lights ANSWER (a note too), with none IDEATE
-MORE; polishing lights BUILD once he touched it, POLISH MORE with a note on it, and nothing while untouched. A press
+MORE; polishing lights BUILD once he touched it, POLISH MORE with a note on it, and nothing while untouched. Any
+other picker inside the question block (a choice row, toggle, verdict or stage action put there with `p.into(q)`, or a
+part such as a mixer, cost chart or number panel, which counts once it changes after his last press in that block)
+touches it the same way: ideation lights ANSWER, and its value rides in the page's `state` and `parts`. A press
 makes it solid; pressed again it lets go. A press of ANSWER, IDEATE MORE or POLISH MORE also folds the question to one
 quiet line (r1079): a pink tick, its id and title, the button's word and his picks; the page then moves on to the next
 question with no press. A tap on the line opens it with the press kept and a Fold link in its row; BUILD, a polishing

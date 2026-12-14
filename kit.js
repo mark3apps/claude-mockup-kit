@@ -947,7 +947,9 @@
           if (p && (p.kind === 'tog' ? typeof v === 'boolean' : open || p.values.includes(v))) state[k] = v;
         });
         Object.entries(d.notes || {}).forEach(([l, v]) => { if (typeof v === 'string') notes[l] = v; });
+        qPartsQuiet = true;
         Object.entries(d.parts || {}).forEach(([n, v]) => { try { hostParts[n]?.set(v); } catch (err) { /* a part the page no longer has */ } });
+        qPartsQuiet = false; qParts();
         qRestore(d.questions, d.adds);
         render('restore');
         labelled().forEach(it => showNote(it.dataset.item));
@@ -1291,7 +1293,7 @@
       // A question the thread suggests closing (r1095) comes with Close question lit and folds to its line: CONTINUE
       // closes it unless he presses Keep open.
       const sug = !!b.dataset.qsuggest;
-      Object.assign(qs[id], { press: null, touched: false, back: false, close: sug, sug, peek: false });
+      Object.assign(qs[id], { press: null, touched: false, inner: false, back: false, close: sug, sug, peek: false });
       const row = qMk('div', 'kqrow'), read = qMk('span', 'read'), btns = qMk('span', 'btns');
       row.dataset.qrow = id;
       QBTN[s].forEach(([k, w]) => { const x = qMk('button', 'qbtn', w); x.type = 'button'; x.dataset.qbtn = k; btns.append(x); });
@@ -1318,7 +1320,7 @@
     const q = qs[id];
     if (!q) return null;
     if (q.reopen) return q.state === 'finalized' ? 'polish' : 'ideate';
-    if (q.state === 'ideation') return q.picked.length ? 'answer' : 'ideate';
+    if (q.state === 'ideation') return q.picked.length || q.inner ? 'answer' : 'ideate';
     if (q.state === 'polishing') return !q.touched && !Q_UNTOUCHED_BUILD ? null : (notes[id] || '').trim() ? 'polish' : 'build';
     return null;
   }
@@ -1518,6 +1520,27 @@
     const b = qBlock(id); if (b && b.dataset.item) lastItem = b.dataset.item;
     if (HOSTED) tellShell(); else { const pre = document.querySelector('.picks pre'); if (pre) pre.textContent = picksText(); }
   }
+  // A pick on anything else inside an open question (a choice row, a toggle, a verdict, a stage action, a part such as
+  // a mixer, a cost chart or a number panel) answers it as much as a pick on its own options (r1112, research r1096:
+  // those picks left the question untouched, so no button lit and it never counted). Ideation then lights ANSWER.
+  function qInner(id) {
+    const q = qs[id];
+    if (!q || !(q.state === 'ideation' || q.state === 'polishing')) return;
+    q.inner = true;
+    qChanged(id);
+  }
+  // A part hands its changes only to Mock.refresh, with no element: the question it is in is the one his last press,
+  // key or typing was in. A part whose state did not change (a refresh at start, a restore) touches nothing.
+  let qLastIn = null, qPartsQuiet = false;
+  const qPartSeen = {};
+  const qPartSnap = pt => { try { return JSON.stringify(pt.get()); } catch (err) { return null; } };
+  function qParts() {
+    Object.entries(hostParts).forEach(([n, pt]) => {
+      const s = qPartSnap(pt);
+      if (!qPartsQuiet && qLastIn && n in qPartSeen && s !== qPartSeen[n]) qInner(qLastIn);
+      qPartSeen[n] = s;
+    });
+  }
   function qChip(b, x) {
     const id = b.dataset.q, q = qs[id], k = x.dataset.show;
     if (k !== 'today' && b.dataset.shown === k && x.dataset.qpick) {
@@ -1682,7 +1705,10 @@
     qInit();
     qBarMake();
     Object.keys(qs).forEach(qDraw);
+    ['pointerdown', 'keydown', 'input'].forEach(t => document.addEventListener(t, e => { qLastIn = e.target.closest?.('.kqb[data-q]')?.dataset.q || null; }, { capture: true, signal: run.signal }));
     document.addEventListener('click', e => {
+      const pk = e.target.closest('.seg[data-pick] button[data-v], .tog[data-pick], [data-set]'), pb = pk && pk.closest('.kqb[data-q]');
+      if (pb) return qInner(pb.dataset.q);
       const line = e.target.closest('.qtick[data-qopen]');
       if (line) return qUnfold(line.closest('.kqb[data-q]'));
       const x = e.target.closest('button, a[data-qgo]');
@@ -1725,6 +1751,8 @@
       if (!q) return;
       if (r.new === true) qNew(b.dataset.q);
       if (q.state === 'ideation' && Array.isArray(r.picked)) q.picked = qOpts(b).filter(k => r.picked.includes(k));
+      // ANSWER suggested with no option picked came from a pick inside it (qInner), which nothing else records.
+      if (q.state === 'ideation' && ('btn' in r || 'lit' in r)) q.inner = r.btn === 'answer' && r.lit === 'suggested' && !q.picked.length;
       if (q.state === 'polishing') {
         const p = Array.isArray(r.picked) ? r.picked[0] : null;
         if (p && b.querySelector(`.seg[data-qc="answer"] [data-qo="${CSS.escape(p)}"]`)) q.ans = p;
@@ -1915,11 +1943,11 @@
     video: Object.assign((name, opts) => videoEl(name, opts), { check: checkVideo, names: () => Object.keys(videos()) }),
     hosted: HOSTED, notes,
     // Redraws the copy box after a change that is not a pick (a page with its own Mock.picks).
-    refresh() { const pre = document.querySelector('.picks pre'); if (pre) pre.textContent = picksText(); save(); if (HOSTED) tellShell(); },
+    refresh() { qParts(); const pre = document.querySelector('.picks pre'); if (pre) pre.textContent = picksText(); save(); if (HOSTED) tellShell(); },
     // A component whose changes are not picks (a size lineup, a cost chart) hands them to the board so a
     // draft and a sent round carry them: get() a JSON-able value, set(value) puts it back, said() the
     // words for the summary ('' while nothing changed). Counted as one item under label.
-    hostPart(name, part) { hostParts[name] = part; return this; },
+    hostPart(name, part) { hostParts[name] = part; qPartSeen[name] = qPartSnap(part); return this; },
     // A keep-out for this render only (call it from Mock.on): [x0, y0, x1, y1] in stage pixels.
     keep(box, name, stage) { keepsNow.push({ box, name: name || `keep-out ${box.join(',')}`, st: stage }); return this; },
     ship(x, y, len, name) { return this.keep([x - len * .6, y - len * .6, x + len * .6, y + len * .6], name || 'a ship'); },
