@@ -39,9 +39,11 @@ for a in ('B1', 'B2'):
 q3 = p.question('Q3', 'How does the flame show a turn?', 'ideation', why='Read the turn at a glance, without a readout.',
                 did=('STAYS IN IDEATION', 'You asked for more ideas: these four are new.'), new=True)
 # EDIT: any picker inside a question (a choice row, a toggle, a verdict, a part) is his pick on it too: it lights
-# ANSWER as an option picked does, and its value rides in the page's state.
+# ANSWER as an option picked does, and it travels with the question, as its key and words ("turn Gentle", "trail clean").
 with p.into(q3):
-    p.controls().choice('turn', 'TURN', [('soft', 'Gentle'), ('hard', 'Hard')], start='soft')
+    ctl = p.controls()
+    ctl.choice('turn', 'TURN', [('soft', 'Gentle'), ('hard', 'Hard')], start='soft')
+    ctl.toggle('trail', 'TRAIL', 'Smoke trail', on=False, say_on='smoke', say_off='clean')
 p.today('The flame points straight back, whatever the turn.', draw='straight')
 p.idea('C1', 'The jet bends', 'The flame lags the turn and bends away from it.', draw='bend')
 p.idea('C2', 'One side flares', 'The outer nozzle burns brighter in a turn.', draw='flare')

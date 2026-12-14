@@ -383,6 +383,37 @@ async function componentErrors(f, p, last) {
     if (await lit(oq) === was) errs.push(`a change on ${oq}'s tool did not touch it (${was || 'none'})`);
     if (p) { const m = await mine(oq); if (!m || !m.touched || !m.parts || !(name in m.parts) || typeof m.said?.[name] !== 'string') errs.push(`${oq}'s tool did not reach the shell as its parts and said (${JSON.stringify(m)})`); }
   }
+  // The page's own pickers inside a question (p.controls() under p.into(q), r1131): each press says its key and words
+  // in the question's own line and reaches the shell as the question's said, never as a line beside the questions.
+  for (const k of await f.evaluate(() => [...document.querySelectorAll('.kqb[data-q] .seg[data-pick], .kqb[data-q] .tog[data-pick]')].map(x => x.dataset.pick))) {
+    const pq = await q(`[data-pick="${k}"]`), sel = `.kqb[data-q="${pq}"]`;
+    const n = await f.evaluate(k => { const x = document.querySelector(`.seg[data-pick="${k}"][data-verdict]`); return x ? x.closest('[data-item]').dataset.item : k; }, k);
+    const hit = await f.evaluate(([s, k]) => {
+      const tog = document.querySelector(`${s} .tog[data-pick="${k}"]`);
+      const b = tog || document.querySelector(`${s} .seg[data-pick="${k}"] button[data-v]:not([aria-pressed="true"])`);
+      if (!b) return null;
+      b.setAttribute('data-shot-pick', '');
+      return true;
+    }, [sel, k]);
+    if (!hit) continue;
+    await f.click('[data-shot-pick]'); await f.waitForTimeout(150);
+    const w = await f.evaluate(k => {
+      const tog = document.querySelector(`.tog[data-pick="${k}"]`);
+      if (tog) return (tog.getAttribute('aria-pressed') === 'true' ? tog.dataset.sayOn ?? tog.textContent.trim() : tog.dataset.sayOff ?? '') || null;
+      const b = document.querySelector(`.seg[data-pick="${k}"] button[aria-pressed="true"]`);
+      return b ? b.dataset.say ?? b.textContent.trim() : null;
+    }, k);
+    await f.evaluate(() => document.querySelector('[data-shot-pick]').removeAttribute('data-shot-pick'));
+    const text = await f.evaluate(() => Mock.text());
+    const line = text.split('\n').find(l => l.startsWith(`${pq} `)) || '';
+    if (w && !line.includes(`${n} ${w}`)) errs.push(`${pq}'s picker ${k} is not in its question's line as "${n} ${w}" (${line})`);
+    if (p) {
+      const st = await last('state'), m = (st?.questions || []).find(x => x.id === pq);
+      if (!m || !m.touched || (w && m.said?.[n] !== w)) errs.push(`${pq}'s picker ${k} did not reach the shell as its said (${JSON.stringify(m)})`);
+      const beside = String(st?.summary || '').split(' · ').filter(l => !/^Q\d+ /.test(l) && w && l.includes(w));
+      if (beside.length) errs.push(`${pq}'s picker ${k} is beside the questions in the summary (${beside.join(' · ')})`);
+    }
+  }
   // A size lineup in a question (q.tool(p.sizes(...))): a box drawn inside its question, never over the page; a click on
   // an item opens its dock, a resize there touches the question, lists in its SIZE CHANGES and the page's copy text,
   // and reaches the shell as the question's `sizes` part with its said line.

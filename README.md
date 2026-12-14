@@ -329,7 +329,9 @@ picks ("suggested from your picks"): ideation with an option picked lights ANSWE
 MORE; polishing lights BUILD once he touched it, POLISH MORE with a note on it, and nothing while untouched. Any
 other picker inside the question block (a choice row, toggle, verdict or stage action put there with `p.into(q)`, or a
 part such as a mixer, cost chart or number panel, which counts once it changes after his last press in that block)
-touches it the same way, and its value rides in the page's `state` and `parts`; in ideation ANSWER stays IDEATE MORE
+touches it the same way. Its value rides in the page's `state` and `parts`, and its words travel with the question
+(r1131): in its summary line and as the question's `said` ("turn Hard", an item's verdict as "V1 Keep", a stage action's
+key as "lean hard"), so the thread reads it under that question and never beside the questions. In ideation ANSWER stays IDEATE MORE
 and can't be pressed until an option is picked, since the board refuses ANSWER with none. A press
 makes it solid; pressed again it lets go. A press of ANSWER, IDEATE MORE or POLISH MORE also folds the question to one
 quiet line (r1079): a pink tick, its id and title, the button's word and his picks; the page then moves on to the next
