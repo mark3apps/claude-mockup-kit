@@ -896,7 +896,6 @@
       total++; if (w) picked++;
       line.push(`${pt.label} ${w || 'not changed yet'}`);
     });
-    // Each open question counts once: picked once an ideation question has an option to polish, a polishing one always.
     // Each open question counts once, answered once it has a button lit (or Not what I meant, or Close question); a
     // question reopened on the page counts as open.
     qLive().forEach(b => { const w = qSay(b.dataset.q); total++; if (w) picked++; line.push(`${b.dataset.q} ${w || 'not answered yet'}`); });
