@@ -567,6 +567,9 @@ class Builder(unittest.TestCase):
         self.assertIn('data-qpart="costs:c1" class="kqtool"', block)
         self.assertLess(block.index('class="kqtool"'), block.index('class="costchart"'))
         self.assertIn('class="kqside kqside-one" hidden', block)  # no preview: the tool is the answer
+        q1 = p.questions()[0]  # the board takes a polishing question with no previews only when it names its tools
+        self.assertEqual((q1['tools'], q1['previews']), (['costs:c1'], []))
+        self.assertNotIn('tools', Page('Y', round=1, app_css=False).question('Q1', 'T', 'ideation').page.questions()[0])
 
     def test_question_tool_takes_the_size_lineup_inside(self):
         (self.dir / 'sprites.json').write_text(json.dumps({'items': [{'id': 'D1', 'name': 'Dart', 'use': 'scout'}]}))

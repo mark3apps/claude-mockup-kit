@@ -312,7 +312,7 @@ class QBlock(El):
         at = f'{(today - min) / (max - min):.4f}'
         box = el('div', el('input', type='range', min=min, max=max, step=step, value=value,
                            aria_label=f'{label}{f" ({unit})" if unit else ""}'),
-                 el('i', cls='kqtick', style=f'--at:{at}', title=f'today {today}'),
+                 el('i', cls='kqrtick', style=f'--at:{at}', title=f'today {today}'),
                  el('div', el('output', f'{value}{f" {unit}" if unit else ""}'), el('small', f'today {today}'), cls='kqnum'),
                  cls='kqrange', data_qr=key, data_qtitle=label, data_unit=unit or None, data_today=today)
         self._slot(q).add(el('div', el('span', label), box, cls='kqch kqrng'))
@@ -1353,7 +1353,8 @@ class Page:
         upload re-encodes pictures); did and new where given (r1043 contract); suggest_close, the thread's why, where
         given (r1095). r1105: a toggle or range choice carries its kind (a pick none), a range {min, max, step, unit,
         today} and a number picked in place of options; views [{key, label, options, picked}], parts [{id, name, one}]
-        and shown where given."""
+        and shown where given; tools, the parts of the tools open in it (mix, sizes, costs:ID), which stand in for a
+        polishing question's previews."""
         def choice(c):
             if c.get('kind') == 'range':
                 return {k: c[k] for k in ('id', 'title', 'kind', 'min', 'max', 'step', 'unit', 'today', 'picked')}
@@ -1365,6 +1366,7 @@ class Page:
                  **({'views': [{'key': v['key'], 'label': v['label'], 'options': [{'id': o, 'name': n} for o, n in v['options']],
                                 'picked': v['picked']} for v in q['views']]} if q['views'] else {}),
                  **({'parts': [{'id': i, 'name': n, 'one': o} for i, n, o in q['parts']]} if q['parts'] else {}),
+                 **({'tools': [t.attrs['data_qpart'] for t in q['tools']]} if q['tools'] else {}),
                  **({'shown': q['shown']} if q['shown'] else {}),
                  **({'previews': [self._prevout(v) for v in q['prevs_']]}
                     if q['state'] == 'polishing' else {}),
