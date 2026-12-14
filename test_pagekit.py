@@ -493,6 +493,15 @@ class Builder(unittest.TestCase):
         self.assertIn('data-qpick="C1"', h)
         self.assertIn('3 quick options', h)
 
+    def test_polishing_preview_of_real_ui_needs_no_view(self):
+        # report #840: the previews box sat under q['view'], so a ui preview without view= split an El as its crop
+        p = Page('X', round=1, assets=self.dir, app_css=False)
+        p.question('Q1', 'T', 'polishing', answers=[('A1', 'a')])
+        p.preview(ui='<div class="hud">HUD</div>', draw='d', screen='shot.png', size='400x200')
+        h = p.render()
+        self.assertIn('data-size="400x200"', h)
+        self.assertIn('class="kqprevs"', h)
+
     def test_questions_in_meta_and_page_json(self):
         out = self.dir / 'hosted'
         p = self.questions()
