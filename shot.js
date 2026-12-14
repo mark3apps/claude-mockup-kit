@@ -22,7 +22,7 @@ const url = require('url');
 // switch in its question's row and with a canvas that draws and moves once the row shows it (or, over the real screen,
 // a mock-up that moves); its switches turn the others of the question off and Keep today turns them all off; a Polish
 // page has its KEPT FROM IDEAS box with Back to Ideas. Hosted, ready carries the page's phase and Back to Ideas reaches
-// the shell.
+// the shell. A page of questions passes questionErrors.
 async function phaseErrors(f) {
   const phase = await f.evaluate(() => document.querySelector('meta[name="mock-phase"]')?.content || null);
   const errs = [];
@@ -78,6 +78,79 @@ async function phaseErrors(f) {
   }
   if (phase === 'polish' && !(await f.$('.kkept [data-back="ideas"]'))) errs.push('a Polish page without its KEPT FROM IDEAS box and Back to Ideas');
   return { phase, errs };
+}
+
+// A page of questions (README: Questions): an ideation question's chip pressed twice ends in POLISH and its count
+// says so, TODAY never does; a polishing question's options light and its preview and words follow them; standalone
+// the bar shows the question in view. Hosted (p is the shell's page): the state message carries questions and q, the
+// in-page Reopen and Add a question reach the shell as act, and the shell's goto, sent and restore questions go through.
+async function questionErrors(f, p) {
+  const errs = [];
+  const ids = await f.evaluate(() => [...document.querySelectorAll('.kqb[data-q]')].map(b => [b.dataset.q, b.dataset.qstate]));
+  if (!ids.length) return errs;
+  const last = t => p.evaluate(x => window.got.filter(m => m.type === x).pop(), t);
+  const idea = ids.find(([, s]) => s === 'ideation');
+  if (idea) {
+    const [q] = idea, sel = `.kqb[data-q="${q}"]`;
+    const opt = await f.evaluate(s => document.querySelector(`${s} .kishow[data-qpick]`)?.dataset.qpick, sel);
+    await f.click(`${sel} .kishow[data-show="today"]`).catch(() => {});
+    if (await f.evaluate(s => document.querySelector(`${s} .ktoday.kqon, ${s} .ktoday .kqtag`), sel)) errs.push(`${q}'s TODAY can be picked`);
+    await f.click(`${sel} .kishow[data-qpick="${opt}"]`); await f.click(`${sel} .kishow[data-qpick="${opt}"]`); await f.waitForTimeout(200);
+    const got = await f.evaluate(([s, o]) => ({ tag: document.querySelector(`${s} .kishow[data-qpick="${o}"] .kqtag`)?.textContent,
+      shown: document.querySelector(`${s}`).dataset.shown, count: document.querySelector(`${s} .kqcount`)?.textContent }), [sel, opt]);
+    if (got.tag !== 'POLISH' || got.shown !== opt || !/^1 to polish/.test(got.count || '')) errs.push(`pressing ${q}'s ${opt} twice did not pick it for polishing (${JSON.stringify(got)})`);
+    if (p) {
+      const s = await last('state'), mine = s && (s.questions || []).find(x => x.id === q);
+      if (!mine || !mine.picked.includes(opt) || !s.summary.split(' · ').some(x => x.startsWith(`${q} polish ${opt}`))) errs.push(`${q}'s pick did not reach the shell (${s && JSON.stringify(s.questions)})`);
+      await p.evaluate(([x, o]) => window.tell({ type: 'restore', state: {}, notes: {}, questions: [{ id: x, picked: [] }] }), [q, opt]); await p.waitForTimeout(200);
+      const back = await last('state');
+      if ((back.questions.find(x => x.id === q) || {}).picked?.length) errs.push(`the shell's restore did not put back ${q}'s picks`);
+    }
+  }
+  const pol = ids.find(([, s]) => s === 'polishing');
+  if (pol) {
+    const [q] = pol, sel = `.kqb[data-q="${q}"]`;
+    const before = await f.evaluate(s => document.querySelector(`${s} .kqshow`)?.textContent, sel);
+    const btn = await f.evaluate(s => { const b = [...document.querySelectorAll(`${s} .seg[data-qc] [data-qo]`)].find(x => x.getAttribute('aria-pressed') !== 'true'); if (b) b.setAttribute('data-shot-q', ''); return !!b; }, sel);
+    if (btn) {
+      await f.click(`${sel} [data-shot-q]`); await f.waitForTimeout(200);
+      const now = await f.evaluate(s => ({ line: document.querySelector(`${s} .kqshow`)?.textContent, lit: document.querySelector(`${s} [data-shot-q]`).getAttribute('aria-pressed'),
+        shown: document.querySelectorAll(`${s} .kqprev.kshown`).length }), sel);
+      if (now.lit !== 'true' || now.line === before || now.shown !== 1) errs.push(`a finer choice on ${q} did not light, change the words under the preview, or show one preview (${JSON.stringify(now)})`);
+      if (p) { const s = await last('state'); if (!s || !(s.questions || []).some(x => x.id === q && x.picked.length === 1)) errs.push(`${q}'s lit answer did not reach the shell`); }
+    }
+  }
+  if (!p) {
+    const bar = await f.evaluate(() => ({ bar: !!document.querySelector('.kqbar'), sum: document.querySelector('.kqbar .sum')?.textContent || '' }));
+    if (!bar.bar) errs.push('a page of questions without its bar standalone');
+    else if (ids.some(([, s]) => s === 'ideation' || s === 'polishing') && !/ of \d+ open/.test(bar.sum)) errs.push(`the bar does not name the question in view (${bar.sum})`);
+    return errs;
+  }
+  if (await f.evaluate(() => { const b = document.querySelector('.kqbar'); return !!(b && b.getClientRects().length); })) errs.push('the kit draws its own bar on the board: the board draws it');
+  const open = ids.filter(([, s]) => s === 'ideation' || s === 'polishing').map(([q]) => q);
+  if (!('q' in (await last('state')))) errs.push('the state message has no q (the question in view)');
+  if (open.length) {
+    const to = open[open.length - 1];
+    await p.evaluate(x => window.tell({ type: 'goto', q: x }), to); await p.waitForTimeout(1200);
+    if ((await last('state')).q !== to) errs.push(`the shell's goto ${to} did not bring it into view`);
+    await p.evaluate(x => window.tell({ type: 'sent', q: x, act: 'revise', say: 'Sent: another round' }), to); await p.waitForTimeout(300);
+    const fold = await f.evaluate(x => document.querySelector(`.kqb[data-q="${x}"] .qline.q-sent .ans`)?.textContent, to);
+    if (fold !== 'Sent: another round') errs.push(`the shell's sent did not fold ${to} to its line (${fold})`);
+  }
+  const re = await f.$('.qline [data-qact="reopen"]');
+  if (re) {
+    await re.click(); await p.waitForTimeout(150);
+    const m = await last('act');
+    if (!m || m.act !== 'reopen' || !m.q) errs.push('Reopen did not reach the shell');
+  }
+  const add = await f.$('[data-qadd]');
+  if (!add) errs.push('a page of questions without Add a question');
+  else {
+    await add.fill('Does it need a sound?'); await f.click('[data-qact="add"]'); await p.waitForTimeout(150);
+    const m = await last('act');
+    if (!m || m.act !== 'add' || m.text !== 'Does it need a sound?') errs.push('Add a question did not reach the shell');
+  }
+  return errs;
 }
 
 // Every clip pagekit's sounds() and videos() named loads (Mock.sound.check, Mock.video.check): a clip the frame's CSP
@@ -144,6 +217,7 @@ async function hosted(frameDoc, out, settle) {
       const ph = await phaseErrors(f);
       errs.push(...ph.errs.map(e => `panel: ${e}`));
       if (ready && (ready.phase || null) !== ph.phase) errs.push(`ready says phase ${ready.phase}, the page is ${ph.phase}`);
+      errs.push(...(await questionErrors(f, p)).map(e => `panel: ${e}`));
       const backBtn = await f.$('[data-back]');
       if (backBtn) {
         await backBtn.click(); await p.waitForTimeout(150);
@@ -306,6 +380,7 @@ async function hosted(frameDoc, out, settle) {
   await p.waitForTimeout(settle);
   errs.push(...await clipErrors(p.mainFrame()));
   errs.push(...(await phaseErrors(p.mainFrame())).errs);
+  errs.push(...await questionErrors(p.mainFrame(), null));
   errs.push(...await pitchErrors(p.mainFrame(), 'desktop'));
   await p.evaluate(() => scrollTo(0, 0));
 
@@ -376,7 +451,7 @@ async function hosted(frameDoc, out, settle) {
   // The review standard: every item labelled, its asks drawn, and COPY in the copy box.
   const std = await p.evaluate(() => ({
     items: document.querySelectorAll('[data-item]').length,
-    bare: [...document.querySelectorAll('[data-item]')].filter(i => !i.querySelector('.ilabel') || (i.dataset.asks !== '' && !i.querySelector('.kasks'))).map(i => i.dataset.item),
+    bare: [...document.querySelectorAll('[data-item]')].filter(i => !i.querySelector('.ilabel, .kqb > h3 > .kq') || (i.dataset.asks !== '' && !i.querySelector('.kasks'))).map(i => i.dataset.item),
     copy: !!document.querySelector('.picks [data-copy]'),
     picks: !!document.querySelector('.picks'),
   }));

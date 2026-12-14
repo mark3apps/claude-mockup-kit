@@ -415,3 +415,87 @@ html.khosted .kask.sent { color: var(--k-green); border-color: var(--k-green); }
 .kkept .kback { all: unset; margin-left: 8px; color: #8ab4ff; text-decoration: underline; cursor: pointer; }
 .kkept .kback:focus-visible { outline: 2px solid var(--k-gold); outline-offset: 2px; }
 .kkept .ok { margin-left: 10px; font: 600 11px var(--k-data); color: var(--k-green); }
+
+/* Questions (README: Questions; r1021): a prototype's questions in order, each in its own state. The marks: ideation a
+   dashed pink ring, polishing half filled, finalized a green tick, closed a struck grey ring, sent a pink dot. */
+.qg { flex: none; display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1.5px dashed #f472b6; position: relative; vertical-align: -1px; }
+.qg.q-polishing { border-style: solid; background: linear-gradient(90deg, #f472b6 50%, transparent 50%); }
+.qg.q-finalized { border: 1.5px solid var(--k-green); background: var(--k-green); }
+.qg.q-finalized::after { content: ""; position: absolute; left: 2.6px; top: .4px; width: 2.8px; height: 5.6px; border: solid #0d1a14; border-width: 0 1.7px 1.7px 0; transform: rotate(42deg); }
+.qg.q-closed { border: 1.5px solid var(--k-dim); opacity: .7; }
+.qg.q-closed::after { content: ""; position: absolute; left: 1.5px; right: 1.5px; top: 3.3px; height: 1.5px; background: var(--k-dim); }
+.qg.q-sent { border: 1.5px solid #f472b6; } .qg.q-sent::after { content: ""; position: absolute; inset: 2.5px; border-radius: 50%; background: #f472b6; }
+.kqchips { display: flex; flex-wrap: wrap; gap: 8px; }
+.kqchips a { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 6px; border: 1px solid #3a3160; font: 400 13.5px/20px system-ui, var(--k-ui); color: #c9c3dd; text-decoration: none; }
+.kqchips a:hover { border-color: #f472b6; color: #fff; } .kqchips a b { font: 700 13px/20px system-ui, var(--k-ui); color: #f472b6; }
+.kqchips a.q-finalized b { color: var(--k-green); } .kqchips a.q-closed { color: #8d87a6; } .kqchips a.q-closed b { color: #8d87a6; }
+.kqb { display: grid; gap: 8px; min-width: 0; scroll-margin-top: 12px; scroll-margin-bottom: 90px; }
+section.kqb:not(.kqsent) + section.kqb, .qline + section.kqb:not(.kqsent) { margin-top: 4px; padding-top: 16px; border-top: 1px solid #2c2547; }
+.kqb > h3 { margin: 0; display: flex; gap: 10px; align-items: baseline; font: 700 17px/24px system-ui, var(--k-ui); color: #fff; }
+.kqb > h3 .kq { flex: none; padding: 1px 7px; border-radius: 4px; background: #f472b6; font: 700 12px/18px ui-monospace, Menlo, monospace; color: #14101f; }
+.kqb > .why { margin: 0; font: 400 13.5px/19px system-ui, var(--k-ui); color: #a59fbd; }
+.qhd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .qhd .qmeta { font: 400 12.5px/18px system-ui, var(--k-ui); color: #a59fbd; }
+.qst { display: inline-flex; align-items: center; gap: 6px; padding: 1px 9px 1px 7px; border-radius: 4px; font: 700 11px/18px system-ui, var(--k-ui); letter-spacing: .12em; text-transform: uppercase; border: 1px dashed #f472b6; color: #f472b6; }
+.qst.q-polishing { border-style: solid; }
+/* ideation: one option on show under a row of chips, each ending POLISH (picked) or drop */
+.kqb .kigrid { grid-template-columns: minmax(0, 1fr); }
+.kqb .kigrid > [data-show]:not(.kshown) { display: none; }
+.kqb .kigrid > .kidea, .kqb .kigrid > .kitoday { width: min(100%, 720px); }
+.kqb .kiswitch { display: flex; flex-wrap: wrap; gap: 8px; }
+.kichip.kqopt { opacity: .8; } .kichip.kqopt.kqon { opacity: 1; border-color: #f472b6; background: rgba(244, 114, 182, .14); box-shadow: inset 0 -2px 0 #f472b6; }
+.kichip .kqtag { margin-left: 6px; padding: 0 7px; border-radius: 4px; font: 700 10px/17px system-ui, var(--k-ui); letter-spacing: .1em; color: #8d87a6; border: 1px solid #3a3160; }
+.kichip .kqtag.go { background: #f472b6; border-color: #f472b6; color: #14101f; }
+.kqcount { margin: 0; font: 400 13px/18px system-ui, var(--k-ui); color: #a59fbd; } .kqcount b { color: #f472b6; }
+/* polishing: the preview on the left, every choice beside it (under it on a phone) */
+.kqside { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; align-items: start; }
+.kqview { display: grid; gap: 6px; padding: 0 0 10px; background: var(--k-panel); border: 1px solid var(--k-line); border-radius: 8px; overflow: hidden; }
+.kqprev:not(.kshown) { display: none; } .kqprev { display: grid; gap: 6px; }
+.kqprev > img { display: block; width: 100%; height: auto; } .kqprev > .stagebox { margin: 0; border-radius: 0; box-shadow: none; }
+.kqprev .real { margin: 0 12px; font: 600 9.5px/14px var(--k-data); letter-spacing: 1.5px; color: var(--k-dim); }
+.kqshow { margin: 0 12px; font: 400 13.5px/19px system-ui, var(--k-ui); color: #d5cdf0; } .kqshow b { color: #fff; }
+.kqchs { display: grid; gap: 8px; padding: 10px 12px; border-radius: 8px; border: 1px solid #3a3160; }
+.kqch { display: grid; gap: 5px; } .kqch > span { font: 600 10px var(--k-data); letter-spacing: 2px; color: var(--k-dim); }
+.kqseg button b { margin-right: 6px; }
+.kqseg button[aria-pressed="true"] { color: #ffd9ec; border-color: #f472b6; background: rgba(244, 114, 182, .14); box-shadow: inset 0 -2px 0 #f472b6; }
+/* finalized, closed and sent questions: one line each */
+.qline { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; border: 1px solid #2c2547; min-width: 0; scroll-margin-top: 12px; }
+.qline .kq { flex: none; padding: 1px 7px; border-radius: 4px; background: #2c2547; font: 700 12px/18px ui-monospace, Menlo, monospace; color: #c9c3dd; }
+.qline .t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/20px system-ui, var(--k-ui); color: #c9c3dd; }
+.qline img { flex: none; width: 64px; height: 36px; border-radius: 4px; object-fit: cover; }
+.qline .ans { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 13.5px/20px system-ui, var(--k-ui); color: #fff; }
+.qline .ans b { color: var(--k-green); font: 700 12px ui-monospace, Menlo, monospace; margin-right: 6px; }
+.qline.q-finalized { border-color: rgba(125, 255, 184, .35); } .qline.q-closed .t { text-decoration: line-through; color: #8d87a6; } .qline.q-closed .ans { color: #8d87a6; }
+.qline.q-sent { border-color: rgba(244, 114, 182, .45); } .qline.q-sent .ans { color: #ffd9ec; }
+.kqb.kqsent { display: block; } .kqb.kqsent > :not(.qline) { display: none; }
+.qlink { flex: none; background: none; border: 0; padding: 4px 2px; font: 400 12.5px/18px system-ui, var(--k-ui); color: #a59fbd; text-decoration: underline; cursor: pointer; }
+.qlink:disabled { text-decoration: none; cursor: default; }
+.kqadd { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; border: 1px dashed #3a3160; }
+.kqadd input { flex: 1 1 240px; min-width: 0; background: var(--k-panel); border: 1px solid var(--k-line); border-radius: 6px; padding: 8px 10px; color: var(--k-ink); font: 400 13.5px system-ui, var(--k-ui); }
+.kqadd .ok { font: 600 11px var(--k-data); letter-spacing: 1.5px; color: var(--k-green); }
+/* standalone, the bar the board draws hosted (its colours) */
+.kqbar { position: sticky; bottom: 0; z-index: 5; margin: 0 -16px -56px; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 18px; background: #121925; border-top: 1px solid #263247; font: 400 13.5px/19px system-ui, sans-serif; color: #93a0b5; }
+html.khosted .kqbar { display: none; }
+.kqbar [hidden] { display: none !important; }
+.kqbar .sum { flex: 1; min-width: 0; } .kqbar .sum b { color: #e6ebf3; } .kqbar .sum b + b { font-weight: 600; }
+.kqbar .sendb { flex: none; background: #fb923c; color: #1a1206; border: 0; border-radius: 8px; padding: 12px 22px; font: 700 14px system-ui, sans-serif; letter-spacing: .08em; cursor: pointer; }
+.kqbar .sendb:disabled { opacity: .5; cursor: default; }
+.kqbar .sendb.rev, .kqbar .sendb.more { background: none; color: #e6ebf3; border: 1.5px solid #263247; } .kqbar .sendb.more { padding: 12px 14px; }
+.kqbar .bnav { display: inline-flex; align-items: center; gap: 4px; }
+.kqbar .bnav > button { background: none; border: 1px solid #263247; border-radius: 6px; width: 28px; height: 28px; color: #e6ebf3; font: 600 15px/1 system-ui; cursor: pointer; }
+.kqbar .bnav > button:disabled { opacity: .35; cursor: default; }
+.kqbar .bmarks { display: inline-flex; gap: 2px; } .kqbar .bmark { display: inline-grid; place-items: center; width: 20px; height: 22px; padding: 0; background: none; border: 0; cursor: pointer; }
+.kqbar .bmark.cur .qg { outline: 2px solid #fb923c; outline-offset: 2px; }
+.kqbar .bmore { position: relative; flex: none; }
+.kqbar .bmenu { position: absolute; right: 0; bottom: calc(100% + 8px); display: grid; min-width: 190px; padding: 5px; border-radius: 10px; background: #182132; border: 1px solid #263247; box-shadow: 0 12px 30px rgba(0, 0, 0, .55); }
+.kqbar .bmenu button { text-align: left; padding: 10px 12px; border: 0; border-radius: 6px; background: none; color: #e6ebf3; font: 500 14px/18px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+.kqbar .bmenu button + button { border-top: 1px solid #263247; border-radius: 0 0 6px 6px; }
+.kqbar .bnote { position: absolute; left: 18px; right: 18px; bottom: calc(100% + 6px); padding: 8px 12px; border-radius: 8px; background: #182132; border: 1px solid #263247; color: #e6ebf3; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.kqbar .bnote.on { opacity: 1; }
+@media (max-width: 700px) {
+  .kqside { grid-template-columns: minmax(0, 1fr); }
+  .qline { flex-wrap: wrap; } .qline .t { flex: 1 1 60%; white-space: normal; } .qline .ans { flex: 1 1 100%; white-space: normal; order: 5; }
+  .kqbar { flex-wrap: wrap; gap: 8px 10px; padding: 8px 12px; } .kqbar .bnav { flex: none; order: -2; }
+  .kqbar .sum { flex: 1 1 calc(100% - 200px); order: -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kqbar .sum br, .kqbar .sum b + b { display: none; }
+  .kqbar .sendb { padding: 12px 13px; font-size: 13px; letter-spacing: .05em; } .kqbar .sendb.go { flex: 1; }
+}
