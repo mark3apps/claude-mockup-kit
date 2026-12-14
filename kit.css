@@ -482,6 +482,9 @@ html.khosted .kqbar { display: none; }
 .kqbar .sendb.more { background: none; color: #e6ebf3; border: 1.5px solid #263247; padding: 12px 14px; }
 .kqbar .sendb.fin { background: #7dffb8; color: #0d1a14; }
 .kqbar .sum.warn b { color: #fbbf24; }
+.kqbar .sum { display: flex; align-items: center; gap: 8px; } .kqbar .sum .of { white-space: nowrap; }
+.kqbar .qleft { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1.5px solid #fb923c; background: none; color: #fb923c; font: 700 13px/18px ui-monospace, Menlo, monospace; cursor: pointer; }
+.kqbar .qleft.sg { border-style: dashed; border-color: #f472b6; color: #e6ebf3; }
 .kqbar .bnote { position: absolute; left: 18px; right: 18px; bottom: calc(100% + 6px); padding: 8px 12px; border-radius: 8px; background: #182132; border: 1px solid #263247; color: #e6ebf3; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .kqbar .bnote.on { opacity: 1; }
 /* r1043: the row of buttons under each open question, the thread's did line, NEW, the words boxes and the round's list */
@@ -497,6 +500,17 @@ html.khosted .kqbar { display: none; }
 .kqrow [hidden] { display: none !important; }
 .kqrow[hidden], .kqpending[hidden] { display: none; }
 .qline.kqreopen { border-color: #f472b6; border-style: dashed; } .qline.kqreopen .ans { opacity: .5; }
+.kqb.kqtick { display: block; } .kqb.kqtick > :not(.qtick) { display: none; }
+section.kqb.kqtick + section.kqb, section.kqb + section.kqb.kqtick, .qline + section.kqb.kqtick { margin-top: 0; padding-top: 0; border-top: 0; }
+section.kqb.kqtick + section.kqb:not(.kqtick):not(.kqsent) { margin-top: 4px; padding-top: 16px; border-top: 1px solid #2c2547; }
+.qtick { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 3px 8px; border-radius: 6px; opacity: .78; cursor: pointer; font: 400 13.5px/20px system-ui, var(--k-ui); }
+.qtick:hover, .qtick:focus-visible { opacity: 1; background: rgba(244, 114, 182, .08); } .qtick:focus-visible { outline: 2px solid #f472b6; outline-offset: 1px; }
+.qtick .tick { flex: none; width: 15px; height: 15px; border-radius: 50%; background: #f472b6; color: #14101f; font: 700 10px/15px system-ui; font-style: normal; text-align: center; }
+.qtick .kq { flex: none; font: 700 12px/18px ui-monospace, Menlo, monospace; color: #a59fbd; }
+.qtick .t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c9c3dd; }
+.qtick .w { flex: none; font: 700 10.5px/17px system-ui, var(--k-ui); letter-spacing: .09em; color: #f472b6; white-space: nowrap; }
+.qtick .ans { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #a59fbd; }
+.qtick .car { flex: none; font-style: normal; color: #a59fbd; }
 .kqpending { display: grid; gap: 4px; }
 .kqpending > div { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 8px; border: 1px dashed #f472b6; font: 400 13.5px/19px system-ui, var(--k-ui); color: #fff; }
 .kqpending b { flex: none; font: 700 10px/16px system-ui, var(--k-ui); letter-spacing: .1em; color: #f472b6; } .kqpending span { flex: 1; min-width: 0; }
@@ -534,6 +548,8 @@ html:not(.khosted) .kqwords .mic { display: none; }
 @media (max-width: 700px) {
   .kqside { grid-template-columns: minmax(0, 1fr); }
   .qline { flex-wrap: wrap; } .qline .t { flex: 1 1 60%; white-space: normal; } .qline .ans { flex: 1 1 100%; white-space: normal; order: 5; }
+  .qtick { flex-wrap: wrap; gap: 4px 8px; } .qtick .t { flex: 1 1 70%; white-space: normal; } .qtick .ans { flex: 1 1 60%; white-space: normal; }
+  .kqbar .qleft ~ .qleft, .kqbar .sum .of { display: none; } .kqbar .qleft::after { content: "›"; }
   .kqbar { gap: 8px 10px; padding: 8px 12px; }
   .kqbar .sum { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .kqbar .sendb { padding: 12px 13px; font-size: 13px; letter-spacing: .05em; }
