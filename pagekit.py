@@ -226,8 +226,8 @@ QDID = {'MOVED TO POLISHING': ('polishing', 'ideation'), 'STAYS IN IDEATION': ('
         'BACK TO IDEATION': ('ideation', 'polishing')}
 # A polishing preview's capture record (<picture>.real.json, written by the capture step, never typed): its kinds and
 # the stamp each puts under the picture, kind only (Mark's G4, r1044).
-VIDEO_EXTS = ('mp4', 'webm')  # a polishing preview shot with one of these is a film (build.py's VIDEO)
 QKINDS = {'game-render': '✓ GAME RENDER', 'game-film': '✓ GAME FILM', 'page-capture': '✓ REAL PAGE CAPTURE'}
+VIDEO_EXTS = ('mp4', 'webm')  # a polishing preview shot with one of these is a film (build.py's VIDEO)
 
 
 class Page:
