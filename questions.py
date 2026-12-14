@@ -39,6 +39,14 @@ p.idea('C3', 'Sparks fly wide', 'Sparks spray to the outside of the turn.', draw
 
 # EDIT: a closed question, with why it was closed.
 p.question('Q4', 'Does the flame light the hull?', 'closed', why='The lighting build covers it.')
+
+# EDIT: an open question that went out of date (his notes made it moot, another covers it): suggest closing it with one
+# sentence of why. It stays at its state, folded to that line with Keep open; his CONTINUE closes it unless he keeps it.
+p.question('Q5', 'Does the flame flicker at rest?', 'ideation', suggest_close='Your note on Q3 keeps the flame steady at rest, so this is moot.')
+p.today('The flame holds steady at rest.', draw='straight')
+p.idea('E1', 'A slow pulse', 'The flame breathes in and out at rest.', draw='flare')
+p.idea('E2', 'A flicker', 'The flame jitters at rest.', draw='bend')
+p.idea('E3', 'Out at rest', 'The flame goes out when the ship coasts.', draw='sparks')
 p.picks(format='THRUSTER LOOK R3: {items}')
 
 # EDIT: the draw functions, one per idea and today tile, each on a 300 x 150 field.

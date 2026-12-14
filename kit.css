@@ -502,6 +502,11 @@ html.khosted .kqbar { display: none; }
 .kqpending b { flex: none; font: 700 10px/16px system-ui, var(--k-ui); letter-spacing: .1em; color: #f472b6; } .kqpending span { flex: 1; min-width: 0; }
 .kqdid { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 5px 6px 5px 10px; border-radius: 6px; border-left: 3px solid #6b6588; background: #14101f; font: 400 13px/19px system-ui, var(--k-ui); color: #c9c3dd; }
 .kqdid > b { flex: none; font: 700 10.5px/19px system-ui, var(--k-ui); letter-spacing: .1em; color: #c9c3dd; }
+/* A question the thread suggests closing (r1095): its why under the title; folded to that line while CONTINUE would close it. */
+.kqsugl { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 5px 6px 5px 10px; border-radius: 6px; border-left: 3px dashed #8d87a6; background: #14101f; font: 400 13px/19px system-ui, var(--k-ui); color: #c9c3dd; }
+.kqsugl > b { flex: none; font: 700 10.5px/19px system-ui, var(--k-ui); letter-spacing: .1em; color: #a59fbd; } .kqsugl .w { flex: 1; min-width: 0; }
+.kqb.kqfold > :not(.qhd):not(h3):not(.kqsugl):not(.kqrow) { display: none; }
+.kqb.kqfold h3 { color: #8d87a6; text-decoration: line-through; } .kqb.kqfold .kqrow { border-style: dashed; }
 .kqdid.mv { border-left-color: #f472b6; } .kqdid.mv > b { color: #f472b6; }
 .kqdid .w { flex: 1; min-width: 0; }
 .kqdid .qback { flex: none; padding: 0 8px; border-radius: 5px; border: 1px solid #3a3160; background: none; color: #e6ebf3; font: 600 12px/19px system-ui, var(--k-ui); cursor: pointer; }
@@ -515,7 +520,7 @@ html.khosted .kqbar { display: none; }
 .kqwords textarea { flex: 1; min-width: 0; resize: none; overflow: hidden; background: none; border: 0; outline: 0; padding: 5px 0; color: var(--k-ink); font: 400 13.5px/19px system-ui, var(--k-ui); }
 html:not(.khosted) .kqwords .mic { display: none; }
 .kqb.kqback > :not(.qhd):not(h3):not(.kqdid):not(.kqwords):not(.kqrow):not(.knline),
-.kqb.kqclose > :not(.qhd):not(h3):not(.kqwords):not(.kqrow):not(.knline) { opacity: .35; pointer-events: none; }
+.kqb.kqclose > :not(.qhd):not(h3):not(.kqwords):not(.kqrow):not(.knline):not(.kqsugl) { opacity: .35; pointer-events: none; }
 .kqpeek { position: sticky; bottom: 76px; z-index: 6; justify-self: end; align-self: end; margin: 0 0 -8px auto; width: min(420px, 100%); display: grid; gap: 4px; padding: 10px 12px; border-radius: 10px; background: #182132; border: 1px solid #263247; box-shadow: 0 12px 30px rgba(0, 0, 0, .55); }
 .kqpeek[hidden] { display: none; }
 .kqpeek .pline { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 0; background: none; border: 0; text-align: left; cursor: pointer; color: inherit; }
