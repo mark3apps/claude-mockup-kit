@@ -757,6 +757,22 @@ class Builder(unittest.TestCase):
             p3.idea('P1', 'a', 'b')
         self.assertIn('draw= names', str(e.exception))
 
+    def test_a_question_added_after_round_one_says_ask(self):
+        # report #885: the board takes a question new after round 1 only with ask: true on it
+        p = Page('X', round=2, app_css=False)
+        p.question('Q1', 'Old', 'ideation')
+        for k in ('A1', 'A2', 'A3'):
+            p.idea(k, k, 'one', kind='pitch')
+        p.question('Q2', 'New', 'ideation', ask=True)
+        for k in ('B1', 'B2', 'B3'):
+            p.idea(k, k, 'one', kind='pitch')
+        old, new = p.questions()
+        self.assertNotIn('ask', old)
+        self.assertIs(new['ask'], True)
+        with self.assertRaises(SystemExit) as e:
+            Page('Y', round=2).question('Q1', 'T', 'polishing', answers=[('A1', 'a')], ask=True)
+        self.assertIn('starts in ideation', str(e.exception))
+
     def test_did_refuses_a_move_the_state_does_not_show(self):
         for state, did, words in (('ideation', ('MOVED TO POLISHING', 'w'), 'leaves it in polishing'),
                                   ('polishing', ('MOVED', 'w'), 'head is one of'),

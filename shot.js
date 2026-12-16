@@ -97,7 +97,16 @@ async function questionErrors(f, p) {
   errs.push(...await innerPickErrors(f, p, last));
   errs.push(...await componentErrors(f, p, last));
   errs.push(...await previewToolErrors(f, p, last));
-  const idea = ids.find(([, s]) => s === 'ideation');
+  // Every stage on show is fitted to its box, one inside a box a pick just showed too (report #887).
+  const wide = await f.evaluate(() => [...document.querySelectorAll('.kqb .stagebox')].filter(b => b.getClientRects().length).map(b => {
+    const st = b.querySelector('.stage'), w = Number((st.dataset.size || '1440x900').split('x')[0]);
+    return st.getBoundingClientRect().width > b.clientWidth + 2 ? `${w} wide shown ${Math.round(st.getBoundingClientRect().width)} in ${b.clientWidth}` : null;
+  }).filter(Boolean));
+  if (wide.length) errs.push(`a stage on show is not fitted to its box: ${wide.join('; ')}`);
+  // The first ideation question with option tiles (one with q.row('answer', ...) has none, report #887, and the
+  // components check covers it), never one folded on the thread's suggested close.
+  const tiled = await f.evaluate(() => [...document.querySelectorAll('.kqb[data-qstate="ideation"]:not([data-qsuggest])')].find(b => b.querySelector('.kishow[data-qpick]'))?.dataset.q || null);
+  const idea = tiled && [tiled];
   if (idea) {
     const [q] = idea, sel = `.kqb[data-q="${q}"]`;
     const opt = await f.evaluate(s => document.querySelector(`${s} .kishow[data-qpick]`)?.dataset.qpick, sel);
@@ -469,7 +478,8 @@ async function previewToolErrors(f, p, last) {
   const mine = async q => ((await last('state'))?.questions || []).find(x => x.id === q);
   const lit = q => f.evaluate(x => [...document.querySelectorAll(`.kqb[data-q="${x}"] > .kqrow [data-qbtn]`)].filter(b => b.classList.contains('sug') || b.classList.contains('on')).map(b => b.dataset.qbtn).join(' '), q);
   const tq = await f.evaluate(() => {
-    const x = document.querySelector('.kqprev.kqtooled');
+    // A folded question (suggested closing, or pressed) hides its pickers: skip it (report #885).
+    const x = document.querySelector('.kqb:not([data-qsuggest]):not(.kqfold):not(.kqtick) .kqprev.kqtooled');
     if (!x) return null;
     const b = x.closest('.kqb[data-q]');
     // Light what this preview is made for, so it is the one on show.
@@ -511,21 +521,31 @@ async function previewToolErrors(f, p, last) {
     return { bar: true, paused, playing, stopped: v.paused, at: v.duration ? Math.round(v.currentTime / v.duration * 10) : -1 };
   });
   if (film && (!film.bar || !/PLAY/.test(film.paused) || !/PAUSE/.test(film.playing || '') || !film.stopped || film.at !== 5)) errs.push(`a film preview's play / pause / scrub line does not work (${JSON.stringify(film)})`);
-  const lq = await f.evaluate(() => document.querySelector('.kqprev[data-qlive]')?.closest('.kqb[data-q]')?.dataset.q || null);
+  const lq = await f.evaluate(() => document.querySelector('.kqb:not([data-qsuggest]):not(.kqfold):not(.kqtick) .kqprev[data-qlive]')?.closest('.kqb[data-q]')?.dataset.q || null);
   if (lq) {
     const sel = `.kqb[data-q="${lq}"]`;
     const stamp = await f.evaluate(s => document.querySelector(`${s} .kqprev[data-qlive] .kqstamp`)?.textContent || '', sel);
     if (!/^LIVE\s*OVER A [A-Z ]+$/.test(stamp)) errs.push(`${lq}'s live preview is not stamped LIVE · OVER A <kind> (${stamp})`);
-    const pick = await f.evaluate(s => {
-      const x = [...document.querySelectorAll(`${s} .kqprev[data-qlive] [data-when]`)].find(e => !e.classList.contains('k-on') && /^Q\d+\.[\w.-]+=[\w.-]+$/.test(e.dataset.when));
-      return x ? x.dataset.when.split('.').slice(1).join('.').split('=') : null;
+    // A part may follow a finer choice (.seg[data-qc]) or a LOOKING AT setter (.kqvseg[data-qv], report #879): for each
+    // key a part follows, press whichever of this question's setters names it; a part no setter here reaches is skipped.
+    const picks = await f.evaluate(s => {
+      const b = document.querySelector(s), id = b.dataset.q, out = [];
+      for (const e of b.querySelectorAll('.kqprev[data-qlive] [data-when]')) {
+        const m = !e.classList.contains('k-on') && e.dataset.when.match(/^(Q\d+)\.([\w.-]+)=([\w.-]+)$/);
+        if (!m || m[1] !== id || out.some(([k]) => k === m[2])) continue;
+        const x = b.querySelector(`.seg[data-qc="${CSS.escape(m[2])}"] [data-qo="${CSS.escape(m[3])}"], .seg[data-qv="${CSS.escape(m[2])}"] [data-qvo="${CSS.escape(m[3])}"]`);
+        if (!x) continue;
+        x.setAttribute('data-shot-live', String(out.length));
+        out.push([m[2], m[3]]);
+      }
+      return out;
     }, sel);
-    if (pick) {
-      await f.click(`${sel} .seg[data-qc="${pick[0]}"] [data-qo="${pick[1]}"]`); await f.waitForTimeout(150);
+    for (const [i, pick] of picks.entries()) {
+      await f.click(`${sel} [data-shot-live="${i}"]`); await f.waitForTimeout(150);
       if (!(await f.evaluate(([s, k, v]) => document.querySelector(`${s} .kqprev[data-qlive] [data-when$=".${k}=${v}"]`).classList.contains('k-on'), [sel, ...pick]))) errs.push(`${lq}'s live UI did not follow ${pick.join('=')}`);
     }
   }
-  const pt = await f.evaluate(() => { const a = document.querySelector('.kqb .kigrid > .kidea.pitch'); return a ? [a.closest('.kqb[data-q]').dataset.q, a.dataset.show] : null; });
+  const pt = await f.evaluate(() => { const a = document.querySelector('.kqb:not([data-qsuggest]):not(.kqfold):not(.kqtick) .kigrid > .kidea.pitch'); return a ? [a.closest('.kqb[data-q]').dataset.q, a.dataset.show] : null; });
   if (pt) {
     const sel = `.kqb[data-q="${pt[0]}"]`;
     await f.click(`${sel} .kishow[data-show="${pt[1]}"]`); await f.waitForTimeout(150);

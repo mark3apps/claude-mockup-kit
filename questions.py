@@ -57,9 +57,9 @@ p.question('Q4', 'Does the flame light the hull?', 'closed', why='The lighting b
 # sentence of why. It stays at its state, folded to that line with Keep open; his CONTINUE closes it unless he keeps it.
 p.question('Q5', 'Does the flame flicker at rest?', 'ideation', suggest_close='Your note on Q3 keeps the flame steady at rest, so this is moot.')
 p.today('The flame holds steady at rest.', draw='straight')
-p.idea('E1', 'A slow pulse', 'The flame breathes in and out at rest.', draw='flare')
-p.idea('E2', 'A flicker', 'The flame jitters at rest.', draw='bend')
-p.idea('E3', 'Out at rest', 'The flame goes out when the ship coasts.', draw='sparks')
+p.idea('E1', 'A slow pulse', 'The flame breathes in and out at rest.', kind='pitch', rows={'Get': 'A ship at rest looks alive.'})
+p.idea('E2', 'A flicker', 'The flame jitters at rest.', kind='pitch', rows={'Get': 'Reads as idling.'})
+p.idea('E3', 'Out at rest', 'The flame goes out when the ship coasts.', kind='pitch', rows={'Get': 'A calm sky.'})
 # EDIT: a question whose answer is the kit's own pickers beside one live stage (r1105). shown= says in one line why it is
 # shown this way. q.row('answer', ...) is the options themselves in place of tiles (TODAY first, several may be picked
 # to polish); q.row() and q.toggle() are finer choices in YOUR ANSWER; q.view() is LOOKING AT, which changes only what
@@ -74,6 +74,9 @@ with p.into(q6):
     st = p.stage('600x220', bar=False)
     st.layer('fx', id='trail')
     st.word('full burn', at=(470, 40), when='Q6.speed=fast')
+    # EDIT: a box shown only for some picks may hold a stage of its own: the kit fits it when it shows.
+    with p.into(p.add(el('div', data_when='Q6.speed=fast'))):
+        p.stage('1440x200', bar=False).layer('fx', id='burnwide')
 
 # EDIT: a polishing answer judged part by part (parts=, Keep / Change / Drop): a part on Change sends the whole question
 # round again and greys BUILD; a Drop leaves that part out of the build. Numbers are q.range() sliders beside the
@@ -104,15 +107,20 @@ q9 = p.question('Q9', 'Where does the speed readout sit?', 'polishing', answers=
                 shown='a live panel over a captured screen, because its place and size are easier tried than captured')
 q9.row('corner', 'CORNER', [('tl', 'top left'), ('tr', 'top right')], picked='tr')
 q9.toggle('bar', 'FILL BAR', 'Fill bar', on=True)
+q9.view('ship', 'SHIP', [('scout', 'Scout'), ('hauler', 'Hauler')])
 panel = 'position:absolute;top:40px;width:340px;padding:18px 24px;border:2px solid #5ec8ff;border-radius:10px;background:rgba(7,11,23,.86);color:#e6ebf3;font:700 40px system-ui'
 p.preview('shots/hud.png', answer='H1', live=[
     el('div', 'SPEED 412', el('div', el('i', style='display:block;width:62%;height:100%;background:#5ec8ff'),
                               style='height:10px;margin-top:10px;background:#1b2440', data_when='Q9.bar'),
-       style=f'{panel};{side}:40px', data_when=f'Q9.corner={k}') for k, side in (('tl', 'left'), ('tr', 'right'))])
+       style=f'{panel};{side}:40px', data_when=f'Q9.corner={k}') for k, side in (('tl', 'left'), ('tr', 'right'))]
+    + [el('div', 'HAULER', style=f'{panel};bottom:40px;left:40px;top:auto;color:#ffd27a',
+          data_when='Q9.ship=hauler')])
 
 # EDIT: options that are plans with nothing to draw: pitch cards behind the chips (r1105 F1), each a picture, the name
 # with tags, one line and its rows; the chips switch and pick them as any option.
-p.question('Q10', 'How do the flames get cheaper to draw?', 'ideation',
+# ask=True: a question the thread adds after round 1 (the board takes it only so, with the page's ask naming it and why:
+# publish(slug, 'Q10 is new: ...')). EDIT: drop ask= on a question set in the prototype's first round.
+p.question('Q10', 'How do the flames get cheaper to draw?', 'ideation', ask=True,
            shown='pitch cards, because a plan has nothing to draw')
 p.today('Every flame is drawn fresh each frame.', kind='pitch', rows={'Costs': 'About 2 ms a frame with ten ships.'})
 p.idea('P1', 'Bake the flames', 'Each flame is drawn once a second and stretched between.', kind='pitch',
