@@ -329,11 +329,22 @@
     return [...new Set(out)];
   }
 
+  // Shows each [data-when] box its picks hold. A stage in a box that was hidden was fitted to no room, so one shown here
+  // is fitted again (report #887: it showed at 1:1 until the window resized).
+  function whenAll() {
+    let shown = false;
+    $$('[data-when]').forEach(el => {
+      const on = holds(el.dataset.when);
+      if (on && !el.classList.contains('k-on') && el.querySelector('.stagebox')) shown = true;
+      el.classList.toggle('k-on', on);
+    });
+    if (shown) fit();
+  }
   function render(changed) {
     $$('.seg[data-pick]').forEach(seg => $$('button[data-v]', seg).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(state[seg.dataset.pick])))));
     $$('.tog[data-pick]').forEach(b => b.setAttribute('aria-pressed', String(!!state[b.dataset.pick])));
     $$('.stage').forEach(st => Object.entries(state).forEach(([k, v]) => { st.dataset[camel(k)] = String(v); }));
-    $$('[data-when]').forEach(el => el.classList.toggle('k-on', holds(el.dataset.when)));
+    whenAll();
     syncSwitches();
     keepsNow.length = 0;
     listeners.forEach(fn => fn(state, changed));
@@ -379,6 +390,8 @@
       // On a page wider than the stage, the box stopped at the page's edge and drew black past the stage (r255).
       box.style.maxWidth = w + 'px';
       const room = box.clientWidth;
+      // A hidden box has no room: leave its stage as it was, and fit it once it shows (whenAll, a resize).
+      if (!room) return;
       const kFit = Math.min(1, room / w);
       const k = fitMode === 'real' ? 1 : fitMode === 'zoom' ? Math.min(1, kFit * PHONE_ZOOM) : kFit;
       const was = parseFloat(st.style.getPropertyValue('--fit')) || kFit;
@@ -1690,7 +1703,7 @@
   }
   // A stage that reads a question's picks (when="Q1.answer=R2", Mock.q) follows each change to it.
   function qFollow(id) {
-    $$('[data-when]').forEach(el => el.classList.toggle('k-on', holds(el.dataset.when)));
+    whenAll();
     listeners.forEach(fn => fn(state, id));
     layout();
   }

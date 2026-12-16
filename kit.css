@@ -60,6 +60,9 @@ kbd { font: 600 11px var(--k-data); border: 1px solid var(--k-line2); border-rad
 /* ---- the stage: the game's window at 1:1. The transform is always set, so the game's
    position: fixed panels are placed inside the stage, not the browser window. */
 .stagebox { position: relative; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 1px var(--k-line); background: #000; }
+/* A box shown for some picks may hold a stage: as a grid or flex item it would grow to the stage's 1:1 width and the
+   stage would fit that (report #887). */
+[data-when] { min-width: 0; }
 .stagebox.scroll { overflow-x: auto; }
 .stage {
   --w: 1440px; --h: 900px;

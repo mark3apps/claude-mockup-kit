@@ -74,6 +74,9 @@ with p.into(q6):
     st = p.stage('600x220', bar=False)
     st.layer('fx', id='trail')
     st.word('full burn', at=(470, 40), when='Q6.speed=fast')
+    # EDIT: a box shown only for some picks may hold a stage of its own: the kit fits it when it shows.
+    with p.into(p.add(el('div', data_when='Q6.speed=fast'))):
+        p.stage('1440x200', bar=False).layer('fx', id='burnwide')
 
 # EDIT: a polishing answer judged part by part (parts=, Keep / Change / Drop): a part on Change sends the whole question
 # round again and greys BUILD; a Drop leaves that part out of the build. Numbers are q.range() sliders beside the

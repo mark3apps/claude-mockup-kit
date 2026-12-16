@@ -97,7 +97,16 @@ async function questionErrors(f, p) {
   errs.push(...await innerPickErrors(f, p, last));
   errs.push(...await componentErrors(f, p, last));
   errs.push(...await previewToolErrors(f, p, last));
-  const idea = ids.find(([, s]) => s === 'ideation');
+  // Every stage on show is fitted to its box, one inside a box a pick just showed too (report #887).
+  const wide = await f.evaluate(() => [...document.querySelectorAll('.kqb .stagebox')].filter(b => b.getClientRects().length).map(b => {
+    const st = b.querySelector('.stage'), w = Number((st.dataset.size || '1440x900').split('x')[0]);
+    return st.getBoundingClientRect().width > b.clientWidth + 2 ? `${w} wide shown ${Math.round(st.getBoundingClientRect().width)} in ${b.clientWidth}` : null;
+  }).filter(Boolean));
+  if (wide.length) errs.push(`a stage on show is not fitted to its box: ${wide.join('; ')}`);
+  // The first ideation question with option tiles (one with q.row('answer', ...) has none, report #887, and the
+  // components check covers it), never one folded on the thread's suggested close.
+  const tiled = await f.evaluate(() => [...document.querySelectorAll('.kqb[data-qstate="ideation"]:not([data-qsuggest])')].find(b => b.querySelector('.kishow[data-qpick]'))?.dataset.q || null);
+  const idea = tiled && [tiled];
   if (idea) {
     const [q] = idea, sel = `.kqb[data-q="${q}"]`;
     const opt = await f.evaluate(s => document.querySelector(`${s} .kishow[data-qpick]`)?.dataset.qpick, sel);
