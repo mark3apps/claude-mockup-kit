@@ -516,12 +516,22 @@ async function previewToolErrors(f, p, last) {
     const sel = `.kqb[data-q="${lq}"]`;
     const stamp = await f.evaluate(s => document.querySelector(`${s} .kqprev[data-qlive] .kqstamp`)?.textContent || '', sel);
     if (!/^LIVE\s*OVER A [A-Z ]+$/.test(stamp)) errs.push(`${lq}'s live preview is not stamped LIVE · OVER A <kind> (${stamp})`);
-    const pick = await f.evaluate(s => {
-      const x = [...document.querySelectorAll(`${s} .kqprev[data-qlive] [data-when]`)].find(e => !e.classList.contains('k-on') && /^Q\d+\.[\w.-]+=[\w.-]+$/.test(e.dataset.when));
-      return x ? x.dataset.when.split('.').slice(1).join('.').split('=') : null;
+    // A part may follow a finer choice (.seg[data-qc]) or a LOOKING AT setter (.kqvseg[data-qv], report #879): for each
+    // key a part follows, press whichever of this question's setters names it; a part no setter here reaches is skipped.
+    const picks = await f.evaluate(s => {
+      const b = document.querySelector(s), id = b.dataset.q, out = [];
+      for (const e of b.querySelectorAll('.kqprev[data-qlive] [data-when]')) {
+        const m = !e.classList.contains('k-on') && e.dataset.when.match(/^(Q\d+)\.([\w.-]+)=([\w.-]+)$/);
+        if (!m || m[1] !== id || out.some(([k]) => k === m[2])) continue;
+        const x = b.querySelector(`.seg[data-qc="${CSS.escape(m[2])}"] [data-qo="${CSS.escape(m[3])}"], .seg[data-qv="${CSS.escape(m[2])}"] [data-qvo="${CSS.escape(m[3])}"]`);
+        if (!x) continue;
+        x.setAttribute('data-shot-live', String(out.length));
+        out.push([m[2], m[3]]);
+      }
+      return out;
     }, sel);
-    if (pick) {
-      await f.click(`${sel} .seg[data-qc="${pick[0]}"] [data-qo="${pick[1]}"]`); await f.waitForTimeout(150);
+    for (const [i, pick] of picks.entries()) {
+      await f.click(`${sel} [data-shot-live="${i}"]`); await f.waitForTimeout(150);
       if (!(await f.evaluate(([s, k, v]) => document.querySelector(`${s} .kqprev[data-qlive] [data-when$=".${k}=${v}"]`).classList.contains('k-on'), [sel, ...pick]))) errs.push(`${lq}'s live UI did not follow ${pick.join('=')}`);
     }
   }
