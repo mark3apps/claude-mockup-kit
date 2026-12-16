@@ -360,6 +360,8 @@ question lit and Keep open, and his CONTINUE closes it unless he pressed Keep op
 - `did=(head, why)` on an open question the thread moved or kept since the last round: head `MOVED TO POLISHING`,
   `STAYS IN IDEATION` or `BACK TO IDEATION`, why one sentence in his terms (`You took on D1 and D3 with no notes.`).
   `new=True` draws the NEW chip; the board also marks it, from what changed since the last round.
+- `ask=True` on a question the thread adds after the prototype's first round: the board takes a new question then only
+  with `ask: true` on it and the page's ask (`publish(slug, ask)`) naming its id and why. It starts in ideation.
 - `suggest_close=why` on an open question his notes made moot or another question covers: one sentence in his terms
   (`Your general note replaced the story's order, so this is moot.`), never with `did`. It stays at its state on the
   card; the board closes it at his CONTINUE ("closed on the thread's suggestion") unless he kept it, and then tells
@@ -391,7 +393,7 @@ question lit and Keep open, and his CONTINUE closes it unless he pressed Keep op
 - **Finalized**: `answers` with the one in `picked`, `art` a small picture of it, `choices` with the picks he made.
   **Closed**: `why` the reason. Both are one line with Reopen.
 - `meta()`, `page.json` and the upload carry `questions` (`[{id, title, state, answers: [{id, name}], picked,
-  choices: [{id, title, options: [{id, name}], picked}], previews, did, new, suggest_close, views, parts, shown}]` (a toggle
+  choices: [{id, title, options: [{id, name}], picked}], previews, did, new, suggest_close, ask, views, parts, shown}]` (a toggle
   choice adds `kind: 'toggle'` with options `on`/`off`, a range `{id, title, kind: 'range', min, max, step, unit, today,
   picked: number}` with no options; `views` `[{key, label, options, picked}]`, `parts` `[{id, name, one}]`, each only where
   given), `previews` on a polishing one as

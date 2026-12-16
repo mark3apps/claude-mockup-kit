@@ -469,7 +469,8 @@ async function previewToolErrors(f, p, last) {
   const mine = async q => ((await last('state'))?.questions || []).find(x => x.id === q);
   const lit = q => f.evaluate(x => [...document.querySelectorAll(`.kqb[data-q="${x}"] > .kqrow [data-qbtn]`)].filter(b => b.classList.contains('sug') || b.classList.contains('on')).map(b => b.dataset.qbtn).join(' '), q);
   const tq = await f.evaluate(() => {
-    const x = document.querySelector('.kqprev.kqtooled');
+    // A folded question (suggested closing, or pressed) hides its pickers: skip it (report #885).
+    const x = document.querySelector('.kqb:not([data-qsuggest]):not(.kqfold):not(.kqtick) .kqprev.kqtooled');
     if (!x) return null;
     const b = x.closest('.kqb[data-q]');
     // Light what this preview is made for, so it is the one on show.
@@ -511,7 +512,7 @@ async function previewToolErrors(f, p, last) {
     return { bar: true, paused, playing, stopped: v.paused, at: v.duration ? Math.round(v.currentTime / v.duration * 10) : -1 };
   });
   if (film && (!film.bar || !/PLAY/.test(film.paused) || !/PAUSE/.test(film.playing || '') || !film.stopped || film.at !== 5)) errs.push(`a film preview's play / pause / scrub line does not work (${JSON.stringify(film)})`);
-  const lq = await f.evaluate(() => document.querySelector('.kqprev[data-qlive]')?.closest('.kqb[data-q]')?.dataset.q || null);
+  const lq = await f.evaluate(() => document.querySelector('.kqb:not([data-qsuggest]):not(.kqfold):not(.kqtick) .kqprev[data-qlive]')?.closest('.kqb[data-q]')?.dataset.q || null);
   if (lq) {
     const sel = `.kqb[data-q="${lq}"]`;
     const stamp = await f.evaluate(s => document.querySelector(`${s} .kqprev[data-qlive] .kqstamp`)?.textContent || '', sel);
@@ -535,7 +536,7 @@ async function previewToolErrors(f, p, last) {
       if (!(await f.evaluate(([s, k, v]) => document.querySelector(`${s} .kqprev[data-qlive] [data-when$=".${k}=${v}"]`).classList.contains('k-on'), [sel, ...pick]))) errs.push(`${lq}'s live UI did not follow ${pick.join('=')}`);
     }
   }
-  const pt = await f.evaluate(() => { const a = document.querySelector('.kqb .kigrid > .kidea.pitch'); return a ? [a.closest('.kqb[data-q]').dataset.q, a.dataset.show] : null; });
+  const pt = await f.evaluate(() => { const a = document.querySelector('.kqb:not([data-qsuggest]):not(.kqfold):not(.kqtick) .kigrid > .kidea.pitch'); return a ? [a.closest('.kqb[data-q]').dataset.q, a.dataset.show] : null; });
   if (pt) {
     const sel = `.kqb[data-q="${pt[0]}"]`;
     await f.click(`${sel} .kishow[data-show="${pt[1]}"]`); await f.waitForTimeout(150);
