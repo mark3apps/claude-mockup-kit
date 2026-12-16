@@ -80,5 +80,30 @@ for s in template perf sizes costs ideas polish questions report webapp; do
     echo "FAIL  $s.html is not what $s.py writes: python3 $s.py --out $s.html"; fail=1
   fi
 done
+# The mixer must play a very short clip at its level (#889): a 20 ms .ogg tick against the same tick padded with silence.
+mkdir -p "$OUT/ticks/clips"
+ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=1200:duration=0.02" "$OUT/ticks/clips/tick.ogg"
+ffmpeg -loglevel error -y -i "$OUT/ticks/clips/tick.ogg" -af "adelay=150,apad=pad_dur=0.25" "$OUT/ticks/clips/pad.ogg"
+for clip in tick pad; do
+  (cd "$OUT/ticks" && python3 - "$KIT" "$clip" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from pagekit import Page
+ev = {'name': 'TICK', 'lead': 0.0, 'start': 0.2, 'end': 0.3, 'after': 1.0, 'hold': False, 'why': dict.fromkeys(('lead', 'start', 'end', 'after'), 'a tick')}
+tr = lambda id, at: {'id': id, 'clip': f'clips/{sys.argv[2]}.ogg', 'name': id, 'at': at, 'len': None, 'vol': 100, 'lock': None, 'fi': 0, 'fo': 0}
+p = Page('Ticks', round=1, app_css=False)
+p.mixer([{'id': 'G1', 'name': 'TICKS', 'event': ev, 'tracks': [tr('T1', 0.2), tr('T2', 0.5)]}])
+sys.argv[1:] = ['--out', f'{sys.argv[2]}.html']
+p.cli()
+PY
+  ) >/dev/null
+  python3 build.py "$OUT/ticks/$clip.html" --assets "$OUT/ticks" --out "$OUT/ticks/$clip.built.html" >/dev/null
+done
+if node mixsound.js "$OUT/ticks/tick.built.html" "$OUT/ticks/pad.built.html" >"$OUT/mixsound.log" 2>&1 && tail -1 "$OUT/mixsound.log" | grep -q '^no errors'; then
+  echo "ok    mixer short clips"
+else
+  echo "FAIL  mixer short clips"; tail -3 "$OUT/mixsound.log"; fail=1
+fi
+
 echo "shots in $OUT"
 exit $fail
