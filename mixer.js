@@ -10,7 +10,7 @@
   // SNAP: the grid a drag lands on (s); MAG: how near a trigger point (px) pulls a drag onto it; AHEAD: how early a
   // voice is made before its clip starts (s); DRIFT: how far an <audio> may wander from the playhead before it is
   // put back (s); CLICK: the shortest fade-out, so a cut never clicks.
-  const SNAP = 0.1, AHEAD = 1.0, DRIFT = 0.12, MAG = 10, MINLEN = 0.1, CLICK = 0.015;
+  const SNAP = 0.1, AHEAD = 1.0, TAIL = 0.5, DRIFT = 0.12, MAG = 10, MINLEN = 0.1, CLICK = 0.015;
   // VSEEK: how far the video may be off the playhead before it is sought (s); VNUDGE: how far its rate may move off 1
   // to catch up (round 7 measured it within 0.01 s of the playhead after 5 s of play).
   const VSEEK = 0.25, VNUDGE = 0.1;
@@ -170,15 +170,21 @@
       let g = null;
       if (ac) { g = ac.createGain(); g.gain.value = 0; ac.createMediaElementSource(el).connect(g); g.connect(gIn[T[id].g]); } else el.volume = 0;
       const v = { id, sg, el, g, on: false, dead: false, timer: 0 };
+      // A voice starts at its level: ramped up from 0 by the scheduler, a 20 ms tick ended before it was heard (#889).
       const go = () => {
         if (v.dead) return;
         el.currentTime = posIn(id, sg, now());
+        const g0 = env(v.sg, at(v)) * level(id);
+        if (g) g.gain.setValueAtTime(g0, ac.currentTime); else el.volume = clamp(g0, 0, 1);
         el.play().then(() => { v.on = true; }, () => {});
       };
       const lead = sg.a - p;
       if (lead > 0.01) v.timer = setTimeout(go, lead * 1000); else go();
       return v;
     }
+    // Where on the timeline a voice's element is: it starts later than the clock, by more than a short clip lasts.
+    const at = v => v.sg.a + (v.el.currentTime - v.sg.c.in);
+    const ringing = (v, p) => v.on && !v.dead && !v.el.paused && !v.el.ended && at(v) < v.sg.b && p < v.sg.b + TAIL;
     function kill(v, fade = 0.04) {
       if (v.dead) return;
       v.dead = true; clearTimeout(v.timer);
@@ -208,20 +214,20 @@
     function schedule() {
       if (!play || !ac) return;
       const p = now();
-      if (p >= play.to) { head = play.mode.kind === 'mix' ? play.from : head; stop(); return; }
+      if (p >= play.to && !(p < play.to + TAIL && [...voices.values()].some(v => ringing(v, p)))) { head = play.mode.kind === 'mix' ? play.from : head; stop(); return; }
       const live = new Set();
       for (const id of IDS) {
         const on = heard(id, play.mode), lv = level(id);
         for (const c of S.tracks[id].clips) for (const sg of segs(id, c)) {
           const key = `${id}:${c.u}:${sg.k}`;
           let v = voices.get(key);
-          const want = on && p < sg.b && p + AHEAD > sg.a;
+          const want = on && p + AHEAD > sg.a && (p < sg.b || (!!v && ringing(v, p)));
           if (want) live.add(key);
           if (want && !v) { v = voice(id, sg, p); voices.set(key, v); }
           if (!want && v) { kill(v); voices.delete(key); continue; }
           if (!v || !v.on) continue;
           v.sg = sg;
-          const g = env(sg, p) * lv;
+          const g = env(sg, v.el.paused ? p : at(v)) * lv;
           if (v.g) v.g.gain.setTargetAtTime(g, ac.currentTime, 0.012); else v.el.volume = clamp(g, 0, 1);
           const wt = posIn(id, sg, p);
           if (!v.el.paused && p - sg.a < piece(id, c) - 0.05 && Math.abs(v.el.currentTime - wt) > DRIFT) v.el.currentTime = wt;
