@@ -57,9 +57,9 @@ p.question('Q4', 'Does the flame light the hull?', 'closed', why='The lighting b
 # sentence of why. It stays at its state, folded to that line with Keep open; his CONTINUE closes it unless he keeps it.
 p.question('Q5', 'Does the flame flicker at rest?', 'ideation', suggest_close='Your note on Q3 keeps the flame steady at rest, so this is moot.')
 p.today('The flame holds steady at rest.', draw='straight')
-p.idea('E1', 'A slow pulse', 'The flame breathes in and out at rest.', draw='flare')
-p.idea('E2', 'A flicker', 'The flame jitters at rest.', draw='bend')
-p.idea('E3', 'Out at rest', 'The flame goes out when the ship coasts.', draw='sparks')
+p.idea('E1', 'A slow pulse', 'The flame breathes in and out at rest.', kind='pitch', rows={'Get': 'A ship at rest looks alive.'})
+p.idea('E2', 'A flicker', 'The flame jitters at rest.', kind='pitch', rows={'Get': 'Reads as idling.'})
+p.idea('E3', 'Out at rest', 'The flame goes out when the ship coasts.', kind='pitch', rows={'Get': 'A calm sky.'})
 # EDIT: a question whose answer is the kit's own pickers beside one live stage (r1105). shown= says in one line why it is
 # shown this way. q.row('answer', ...) is the options themselves in place of tiles (TODAY first, several may be picked
 # to polish); q.row() and q.toggle() are finer choices in YOUR ANSWER; q.view() is LOOKING AT, which changes only what
@@ -115,7 +115,9 @@ p.preview('shots/hud.png', answer='H1', live=[
 
 # EDIT: options that are plans with nothing to draw: pitch cards behind the chips (r1105 F1), each a picture, the name
 # with tags, one line and its rows; the chips switch and pick them as any option.
-p.question('Q10', 'How do the flames get cheaper to draw?', 'ideation',
+# ask=True: a question the thread adds after round 1 (the board takes it only so, with the page's ask naming it and why:
+# publish(slug, 'Q10 is new: ...')). EDIT: drop ask= on a question set in the prototype's first round.
+p.question('Q10', 'How do the flames get cheaper to draw?', 'ideation', ask=True,
            shown='pitch cards, because a plan has nothing to draw')
 p.today('Every flame is drawn fresh each frame.', kind='pitch', rows={'Costs': 'About 2 ms a frame with ten ships.'})
 p.idea('P1', 'Bake the flames', 'Each flame is drawn once a second and stretched between.', kind='pitch',

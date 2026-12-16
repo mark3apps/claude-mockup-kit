@@ -959,7 +959,7 @@ class Page:
 
     # ---- questions (README: Questions)
     def question(self, id, title, state, why=None, answers=(), picked=None, choices=(), art=None, screen=None,
-                 size='1440x900', view=None, did=None, new=False, suggest_close=None, shown=None, parts=()):
+                 size='1440x900', view=None, did=None, new=False, suggest_close=None, shown=None, parts=(), ask=False):
         """One question the prototype settles, in its state on the card (r1021): the thread never moves a state
         itself, it builds each question as the board holds it. id is Q1, Q2... as the card numbers them; title is
         what Mark decides.
@@ -982,6 +982,9 @@ class Page:
         whenever the question holds more than option tiles and previews. parts are a polishing answer's parts, each
         (id, name, one line), judged Keep / Change / Drop beside the preview: any part on Change suggests POLISH MORE
         and greys BUILD, and BUILD is suggested only once every part is judged with none on Change (r1105 C1).
+        ask=True marks a question the thread adds after the prototype's first round (report #885): the board takes a
+        new question then only with ask: true on it and the page's ask (publish(slug, ask)) naming its id and why; it
+        starts in ideation.
         The block it returns takes the question's own pickers (QBlock): q.row(), q.toggle(), q.range(), q.view(),
         q.tool(), and `with p.into(q):` a live stage beside them."""
         if self.phase:
@@ -1027,6 +1030,8 @@ class Page:
                 raise SystemExit(f'question {id} is {state}: suggest_close is for an open question')
             if did:
                 raise SystemExit(f'question {id}: suggest_close takes no did= (a question you suggest closing makes no move)')
+        if ask and state != 'ideation':
+            raise SystemExit(f'question {id} ask=True: a question added after round 1 is new, so it starts in ideation')
         if shown is not None:
             shown = str(shown).strip()
             if not shown or len(shown) > QSHOWN_MAX:
@@ -1040,7 +1045,7 @@ class Page:
                 raise SystemExit(f'question {id} parts: each (id, name, one line), ids unique, up to 12 letters, digits, dots or dashes')
         q = {'id': id, 'title': title, 'state': state, 'answers': answers, 'picked': [], 'choices': chs,
              'ideas': 0, 'previews': 0, 'prevs_': [], 'screen': screen, 'size': size, 'view': view, 'host': self.here,
-             'did': did, 'new': bool(new), 'suggest': suggest_close, 'shown': shown, 'parts': pts, 'views': [],
+             'did': did, 'new': bool(new), 'ask': bool(ask), 'suggest': suggest_close, 'shown': shown, 'parts': pts, 'views': [],
              'tools': [], 'optrow': None, 'look': el('div', cls='kqlookin'), 'ans': el('div', cls='kqansin')}
         word = QSTATES[state]
         mark = lambda: el('i', cls=f'qg q-{state}')
@@ -1371,7 +1376,8 @@ class Page:
                  **({'previews': [self._prevout(v) for v in q['prevs_']]}
                     if q['state'] == 'polishing' else {}),
                  **({'did': q['did']} if q['did'] else {}), **({'new': True} if q['new'] else {}),
-                 **({'suggest_close': q['suggest']} if q['suggest'] else {})} for q in self.qs_]
+                 **({'suggest_close': q['suggest']} if q['suggest'] else {}), **({'ask': True} if q['ask'] else {})}
+                for q in self.qs_]
 
     def _prevout(self, v):
         """One preview as the upload carries it: each picture's file is its uploaded name, once bundle() ran."""
