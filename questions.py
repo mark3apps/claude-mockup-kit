@@ -104,11 +104,14 @@ q9 = p.question('Q9', 'Where does the speed readout sit?', 'polishing', answers=
                 shown='a live panel over a captured screen, because its place and size are easier tried than captured')
 q9.row('corner', 'CORNER', [('tl', 'top left'), ('tr', 'top right')], picked='tr')
 q9.toggle('bar', 'FILL BAR', 'Fill bar', on=True)
+q9.view('ship', 'SHIP', [('scout', 'Scout'), ('hauler', 'Hauler')])
 panel = 'position:absolute;top:40px;width:340px;padding:18px 24px;border:2px solid #5ec8ff;border-radius:10px;background:rgba(7,11,23,.86);color:#e6ebf3;font:700 40px system-ui'
 p.preview('shots/hud.png', answer='H1', live=[
     el('div', 'SPEED 412', el('div', el('i', style='display:block;width:62%;height:100%;background:#5ec8ff'),
                               style='height:10px;margin-top:10px;background:#1b2440', data_when='Q9.bar'),
-       style=f'{panel};{side}:40px', data_when=f'Q9.corner={k}') for k, side in (('tl', 'left'), ('tr', 'right'))])
+       style=f'{panel};{side}:40px', data_when=f'Q9.corner={k}') for k, side in (('tl', 'left'), ('tr', 'right'))]
+    + [el('div', 'HAULER', style=f'{panel};bottom:40px;left:40px;top:auto;color:#ffd27a',
+          data_when='Q9.ship=hauler')])
 
 # EDIT: options that are plans with nothing to draw: pitch cards behind the chips (r1105 F1), each a picture, the name
 # with tags, one line and its rows; the chips switch and pick them as any option.
